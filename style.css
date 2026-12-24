@@ -1,0 +1,271 @@
+#pomoView {
+  --pomo-bg: #f5f8f5; --pomo-card: #fff; --pomo-text: var(--ink,#202a27); --pomo-sub: #65776e;
+  --pomo-line: var(--line,#e8ece8); --pomo-accent: var(--accent,#277b60); --pomo-fill: #277b60;
+  --pomo-soft: var(--accent-soft,#e9f3ec); --pomo-track: #edf1ee; --pomo-shadow: 0 4px 18px #203e2c07;
+  container: pomo / inline-size;
+  color: var(--pomo-text); background: var(--pomo-bg); overflow: auto; overscroll-behavior: contain;
+  font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums;
+  font-family: "Segoe UI Variable", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+}
+@media (prefers-color-scheme:dark) {
+  #pomoView {
+    color-scheme: dark; --pomo-bg:#141d19; --pomo-card:#1d2924; --pomo-text:#ebf4ee;
+    --pomo-sub:#a1b8ac; --pomo-line:#34453c; --pomo-soft:#27493c; --pomo-track:#33443b;
+    --pomo-accent:#84d9b4; --pomo-shadow:0 4px 18px #0001;
+  }
+}
+#pomoView [hidden] { display:none !important }
+#pomoView *, #pomoView *::before, #pomoView *::after { box-sizing:border-box }
+#pomoView :is(button, input, select, summary) {
+  font:inherit; color:inherit; background:var(--pomo-card); border:1px solid var(--pomo-line);
+  min-width:0; min-height:35px; border-radius:9px; padding:6px 11px;
+}
+#pomoView :is(button, summary) {
+  display:inline-flex; justify-content:center; align-items:center; gap:6px; cursor:pointer; font-size:13px; white-space:nowrap;
+}
+#pomoView :is(button,summary):hover:not(:disabled) { color:var(--pomo-accent); background:var(--pomo-soft) }
+#pomoView button:disabled { cursor:default; opacity:.55 }
+#pomoView :focus-visible { outline:2px solid var(--pomo-accent); outline-offset:2px }
+#pomoView :is(summary,[data-close]) { padding:6px 9px }
+#pomoView summary::-webkit-details-marker { display:none }
+#pomoView svg:not(#pomoChart svg) { width:18px; height:18px; stroke:currentColor; fill:none; stroke-linecap:round; stroke-linejoin:round; flex:none }
+#pomoView :is(h1,h2) { color:var(--pomo-text); margin:0; font-weight:650 }
+#pomoView h1 { font-size:23px; letter-spacing:-.5px }
+#pomoView h2 { font-size:16px; display:flex; align-items:center; gap:8px; min-height:30px }
+#pomoView h2 svg { color:var(--pomo-accent) }
+#pomoView small { font-size:12px; color:var(--pomo-sub); font-weight:400 }
+.pomo-wrap { width:min(1200px,100%); margin:0 auto; padding:26px clamp(14px,3cqw,40px) 40px; flex:none }
+.pomo-head, .pomo-row, .pomo-tools, .pomo-actions, .pomo-alerts, .pomo-arrows, #pomoPreview {
+  display:flex; align-items:center; gap:8px; justify-content:space-between;
+}
+.pomo-head { margin:0 0 22px }
+#pomoStatus { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--pomo-sub); margin-right:6px }
+#pomoStatus::before { content:''; width:7px; height:7px; border-radius:50%; background:var(--pomo-sub) }
+#pomoStatus[data-state=ok]::before { background:#35af7d }
+#pomoStatus[data-state=busy]::before { background:#559eda }
+#pomoStatus[data-state=pending]::before { background:#e5ad43 }
+#pomoMenu { position:relative }
+.pomo-menu {
+  position:absolute; z-index:5; right:0; top:calc(100% + 6px); padding:5px; width:150px;
+  background:var(--pomo-card); border:1px solid var(--pomo-line); border-radius:12px; box-shadow:var(--shadow,0 6px 32px #14281e21);
+}
+#pomoView .pomo-menu button { width:100%; border:none; justify-content:flex-start; padding:10px 12px }
+#pomoView #pomoDemo { color:var(--pomo-accent); border-top:1px solid var(--pomo-line) }
+#pomoPreview { padding:10px 14px; margin-bottom:14px; background:var(--pomo-soft); border-radius:12px; color:var(--pomo-accent); font-size:13px }
+.pomo-layout { display:grid; grid-template-columns:minmax(322px,34%) minmax(0,1fr); gap:18px; align-items:start }
+.pomo-card {
+  padding:20px; background:var(--pomo-card); border:1px solid var(--pomo-line); border-radius:16px;
+  box-shadow:var(--pomo-shadow); min-width:0;
+}
+.pomo-clock { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); padding:22px }
+#pomoView #pomoTags { color:var(--pomo-accent); border:none; padding:4px 6px }
+.pomo-plan-link {display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;padding:9px 12px;background:var(--pomo-soft);border-radius:10px}
+.pomo-plan-link:has(#pomoTitle[hidden]) {display:none}
+#pomoTitle {min-width:0;margin-right:auto;overflow-wrap:anywhere;font-size:16px;line-height:1.5}
+#pomoTitle::before {content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:var(--pomo-color);box-shadow:0 0 0 1px #172a3838}
+#pomoView :is(#pomoBackPlan,#pomoDetach) {color:var(--pomo-accent);font-size:13px;font-weight:600;padding:4px;min-height:28px;border:none;background:none;flex:none}
+#pomoView #pomoDetach {color:var(--pomo-sub);font-weight:400}
+#pomoView :is(#pomoBackPlan,#pomoDetach):hover {text-decoration:underline}
+.pomo-clock.is-prepared #pomoPhase {color:var(--pomo-accent);font-weight:600}
+.pomo-clock.pale-label #pomoRing {stroke:color-mix(in srgb,var(--pomo-color) 40%,var(--pomo-accent))}
+.pomo-clock:is(.is-open,:has(.pomo-actions:not([hidden]))) :is(#pomoPresets,.pomo-durations) {display:none}
+#pomoView #pomoMode button {min-height:34px;font-size:14px}
+#pomoView #pomoMode [aria-pressed=true]:disabled {opacity:1}
+#pomoView #pomoFinish {color:var(--pomo-accent);background:var(--pomo-soft);border-color:transparent;font-weight:600}
+#pomoView #pomoFinish:hover {border-color:currentColor}
+#pomoTime.has-hours {font-size:14cqw}
+.pomo-clock.is-open #pomoHint {max-width:75%;font-size:clamp(10px,5.4cqw,13px)}
+#pomoHistoryRows {margin-top:8px;max-height:310px;overflow:auto;scrollbar-width:thin}
+#pomoHistoryRows>div {display:flex;align-items:center;gap:12px;padding:12px 2px}
+#pomoHistoryRows>div+div {border-top:1px solid var(--pomo-line)}
+#pomoHistoryRows>div::before {content:"";align-self:stretch;width:4px;flex:none;background:var(--subject);border-radius:4px}
+#pomoHistoryRows>div>div {min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+#pomoHistoryRows b {font-weight:600}
+#pomoHistoryRows strong {margin-left:auto;letter-spacing:.03em}
+.pomo-select { display:flex; position:relative; align-items:center }
+#pomoView i { width:10px; height:10px; border-radius:50%; flex:none; display:inline-block; box-shadow:0 0 0 1px #172a3824 }
+.pomo-select i { position:absolute; left:14px; background:var(--pomo-color); pointer-events:none }
+#pomoView #pomoTag { width:100%; padding:9px 12px 9px 34px; font-size:15px; text-overflow:ellipsis }
+.pomo-dial { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; width:min(100%,clamp(190px,28dvh,265px)); margin:4px auto; aspect-ratio:1; gap:3px; container-type:inline-size }
+#pomoView .pomo-dial svg:not(#pomoChart svg) { position:absolute; inset:0; width:100%; height:100% }
+#pomoPhase { color:var(--pomo-sub); font-size:14px; letter-spacing:1px }
+#pomoTime { font:600 21cqw/1.25 "Segoe UI",system-ui,sans-serif; letter-spacing:-.045em }
+#pomoHint { max-width:60%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.pomo-segment { display:flex; background:var(--pomo-bg); border-radius:10px; padding:3px; gap:3px }
+#pomoView .pomo-segment button { background:none; border:none; color:var(--pomo-sub); flex:1; padding:5px 12px; min-height:31px; border-radius:8px }
+#pomoView .pomo-segment [aria-pressed=true] { background:var(--pomo-card); color:var(--pomo-accent); box-shadow:0 1px 5px #23352a1c; font-weight:600 }
+.pomo-durations { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.pomo-durations label, #pomoView dialog label { display:grid; gap:6px; color:var(--pomo-sub); font-size:13px }
+#pomoView :is(.pomo-durations,dialog) input { width:100%; color:var(--pomo-text); font-size:15px; height:40px }
+#pomoView .pomo-primary { background:var(--pomo-fill); border-color:transparent; color:white; font-weight:600 }
+#pomoView .pomo-primary:hover:not(:disabled) { background:#216b53; color:white }
+#pomoView #pomoStart { height:46px; font-size:16px; border-radius:12px }
+.pomo-actions button { flex:auto }
+.pomo-alerts { color:var(--pomo-sub); font-size:13px; justify-content:center; gap:24px }
+.pomo-alerts label { display:flex; align-items:center; gap:6px; cursor:pointer }
+#pomoView .pomo-alerts input[role=switch] {
+  appearance:none; display:flex; justify-content:flex-start; align-items:center; cursor:pointer;
+  margin:0; min-height:0; width:36px; height:21px; border:0; padding:3px; border-radius:20px; background:#cbd5e1;
+}
+#pomoView .pomo-alerts input[role=switch]:checked { background:var(--pomo-fill) }
+#pomoView .pomo-alerts input::before { content:""; width:15px; height:15px; border-radius:50%; background:white; box-shadow:0 1px 3px #0f172a30; transition:transform 150ms cubic-bezier(.4,0,.2,1) }
+#pomoView .pomo-alerts input:checked::before { transform:translateX(15px) }
+@supports (appearance:base-select) {
+  main#pomoView select, main#pomoView select::picker(select) { appearance:base-select }
+  main#pomoView select::picker(select) { border:1px solid var(--pomo-line); border-radius:10px; padding:5px; background:var(--pomo-card); color:var(--pomo-text); box-shadow:var(--pomo-shadow) }
+  main#pomoView option { padding:8px; border-radius:6px; cursor:pointer }
+  main#pomoView option:is(:checked,:hover) { background:var(--pomo-soft); color:var(--pomo-accent) }
+}
+.pomo-stats { display:grid; gap:18px; min-width:0; grid-template-columns:minmax(0,1fr); container:pomo-stats / inline-size }
+.pomo-overview { display:grid; gap:14px; grid-template-columns:1.12fr 1fr }
+.pomo-metrics { display:flex; gap:8px; justify-content:space-between; margin-top:18px; flex-wrap:wrap }
+.pomo-metrics span { color:var(--pomo-sub); font-size:12px }
+.pomo-metrics strong { display:block; margin-top:3px; white-space:nowrap }
+.pomo-metrics b { font-size:22px; font-weight:600 }
+#pomoView .pomo-metrics small { margin:0 2px }
+#pomoView .pomo-arrows button { padding:4px; min-width:30px; min-height:30px }
+.pomo-arrows { gap:4px }
+.pomo-distribution .pomo-row { flex-wrap:wrap }
+.pomo-range { color:var(--pomo-sub); font-size:13px; margin-top:12px }
+#pomoCustom { display:flex; align-items:center; gap:5px; max-width:100%; flex-wrap:wrap }
+#pomoView #pomoCustom input { padding:4px; min-height:34px; max-width:100% }
+#pomoChart { display:grid; gap:20px; align-content:center; min-height:210px; color:var(--pomo-sub); font-size:13px; padding:14px 0 }
+#pomoSummary { text-align:center; padding:18px 0 2px; border-top:1px solid var(--pomo-line); font-size:14px; font-weight:550 }
+#pomoTagList > div { display:flex; align-items:center; gap:8px; font-size:13px }
+#pomoTagList span { flex:1; overflow-wrap:anywhere }
+#pomoView .pomo-empty { display:grid; justify-items:center; gap:10px; text-align:center; padding:24px; border:1px dashed var(--pomo-line); border-radius:14px; background:var(--pomo-bg) }
+#pomoView .pomo-empty strong { color:var(--pomo-text); font-size:15px }
+#pomoView .pomo-empty svg { width:32px; height:32px; fill:none; stroke:var(--pomo-accent); stroke-linecap:round; stroke-width:1.5 }
+#pomoView .pomo-empty button { background:var(--pomo-fill); color:white; margin-top:4px }
+#pomoChart {position:relative;padding:4px 0 10px}
+#pomoChart svg {max-width:100%}
+#pomoChart svg :is(text,polyline,circle:not(.pomo-slice)) {pointer-events:none}
+.pomo-slice {transform-origin:center;transition:transform 150ms ease, filter 150ms ease;cursor:pointer}
+.pomo-slice.lit {transform:scale(1.045);filter:brightness(1.06) drop-shadow(0 2px 3px #0f172a22)}
+.pomo-tooltip {position:absolute;z-index:2;max-width:min(100%,280px);padding:8px 12px;border-radius:9px;background:#152339ed;color:white;pointer-events:none;overflow-wrap:anywhere;font-size:12px}
+#pomoSummary {font-variant-numeric:tabular-nums;padding:13px 0}
+#pomoLegend {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}
+#pomoView .pomo-key {display:flex;align-items:center;gap:9px;text-align:left;background:transparent;min-width:0;padding:7px 9px;border:0;font-size:13px}
+#pomoView .pomo-key.lit {background:var(--pomo-bg)}
+.pomo-key i {width:10px;height:10px;flex:none;border-radius:50%}
+.pomo-key span {display:grid;min-width:0;gap:2px}
+.pomo-key b {font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pomo-key strong {margin-left:auto;font-weight:600}
+@container pomo-stats (width < 420px) {#pomoLegend {column-gap:2px} #pomoView .pomo-key {padding:7px 2px;gap:5px;font-size:12px}}
+.pomo-dial svg { pointer-events:none }
+#pomoRing { transition:stroke-dashoffset .65s linear; stroke-linecap:round }
+.pomo-extras { display:flex; gap:9px }
+.pomo-extras button { flex:1 }
+#pomoView .pomo-extras [aria-pressed=true] { color:var(--pomo-accent); background:var(--pomo-soft); border-color:currentColor }
+#pomoView.pomo-immersive { position:fixed; inset:0; z-index:19; width:100%; height:100dvh; display:flex; flex-direction:column; align-items:center; background:var(--pomo-bg) }
+.pomo-immersive :is(.pomo-head,.pomo-stats,#pomoPresets,.pomo-durations,.pomo-clock>.pomo-row,.pomo-alerts,#pomoMode) { display:none }
+.pomo-immersive .pomo-wrap { width:min(480px,100%); margin:auto; padding:18px }
+.pomo-immersive .pomo-layout { display:block }
+.pomo-immersive .pomo-clock { background:none; border:none; box-shadow:none; gap:18px }
+.pomo-immersive .pomo-dial { width:min(100%,50dvh) }
+@media(prefers-reduced-motion:reduce) {#pomoRing { transition:none }}
+#pomoMessage { position:fixed; z-index:30; bottom:28px; left:50%; transform:translateX(-50%); color:white; background:#1b3b30; border-radius:12px; padding:12px 18px; width:max-content; max-width:85vw }
+#pomoView dialog { background:var(--pomo-card); color:var(--pomo-text); border-radius:18px; padding:22px; width:min(430px,94vw); border:1px solid var(--pomo-line); box-shadow:0 14px 54px #0002 }
+#pomoView dialog::backdrop { background:#12251e66 }
+#pomoView dialog p { color:var(--pomo-sub); font-size:13px; line-height:1.7 }
+#pomoView dialog p:empty { display:none }
+main#pomoView .pomo-wrap {
+  padding-top:max(14px,env(safe-area-inset-top));
+  padding-bottom:max(32px,env(safe-area-inset-bottom));
+}
+main#pomoView :is(button,summary,select,input:not([type=checkbox])) {min-height:42px}
+main#pomoView :is(#pomoSync,summary,button[data-close]) {min-width:42px}
+#pomoView #pomoCloud {max-height:92dvh;overflow-y:auto;overscroll-behavior:contain}
+#pomoView #pomoCloud small {line-height:1.6}
+#pomoCloudForm, #pomoTagList { display:grid; gap:12px }
+#pomoCloudForm { grid-template-columns:minmax(0,1fr) }
+#pomoCloudForm :is(label,input) { min-width:0; width:100% }
+#pomoView #pomoCloudForm [role=status] {margin:0;padding:10px 12px;background:var(--pomo-soft);color:var(--pomo-accent);border-radius:9px;overflow-wrap:anywhere}
+#pomoView #pomoCloudForm [data-kind=error] {background:#fff2e8;color:#95330b}
+#pomoView #pomoCloudForm input[aria-invalid=true] {border-color:#ba4b20}
+#pomoGist:not(:focus):not(:placeholder-shown) {-webkit-text-security:disc}
+#pomoView #pomoLoadConfig {color:var(--pomo-accent);min-height:34px}
+#pomoGistGuide a {color:var(--pomo-accent);text-decoration:underline}
+#pomoTagList { margin:20px 0; max-height:42vh; overflow-y:auto }
+#pomoTagForm { display:grid; grid-template-columns:minmax(0,1fr) 50px auto; gap:8px; align-items:end }
+#pomoView #pomoColor { padding:4px }
+#pomoView dialog form button { min-height:40px }
+@container pomo-stats (max-width:675px) {
+  .pomo-overview { grid-template-columns:minmax(0,1fr) }
+  .pomo-metrics { margin-top:10px; justify-content:space-around }
+  .pomo-overview article { padding:14px 18px }
+}
+@container pomo-stats (max-width:535px) {
+  .pomo-card { padding:14px }
+  #pomoChart { min-height:180px }
+}
+@container pomo (max-width:755px) {
+  .pomo-wrap { width:min(540px,100%); padding:14px 10px 32px }
+  .pomo-head { margin-bottom:12px }
+  #pomoView h1 { font-size:19px }
+  .pomo-layout { grid-template-columns:minmax(0,1fr); gap:12px }
+  .pomo-clock, .pomo-stats, .pomo-overview { gap:12px }
+  .pomo-clock { padding:14px }
+  .pomo-dial { width:194px; margin:0 auto }
+  #pomoView :is(.pomo-durations,dialog) input, #pomoView #pomoTag { font-size:16px }
+  #pomoView .pomo-arrows button { min-width:34px; min-height:34px }
+}
+@container pomo (max-width:440px) {
+  #pomoSync span { display:none }
+  main#pomoView #pomoSync::after {content:'同步'}
+  #pomoView #pomoCloud {padding:16px}
+  #pomoView #pomoCloudForm {gap:9px}
+  .pomo-tools { gap:4px }
+  #pomoStatus { font-size:11px }
+  #pomoView h2 { font-size:15px; gap:5px }
+  #pomoView .pomo-segment button { padding:5px 7px; min-height:34px }
+  #pomoPeriods { width:100% }
+  #pomoView #pomoCustom input { width:calc(50% - 13px); font-size:12px }
+  .pomo-range .pomo-arrows { margin-left:auto }
+  .pomo-metrics b { font-size:19px }
+  #pomoView .pomo-metrics small { font-size:11px }
+  #pomoView #pomoSummary { font-size:13px }
+}
+@container pomo (max-width:320px) {
+  #pomoView h1 { font-size:16px }
+  #pomoView #pomoDay { font-size:11px }
+  .pomo-overview .pomo-row { flex-wrap:wrap }
+  .pomo-metrics { justify-content:flex-start; gap:12px }
+  #pomoView .pomo-card { padding:11px }
+  .pomo-head { gap:2px }
+  #pomoView :is(summary,#pomoSync) { padding:5px }
+}
+
+#pomoView #pomoLocal {font-size:12px;color:#a06326}
+#focusResult {
+  box-sizing:border-box; margin:auto; width:min(430px,calc(100vw - 28px)); max-height:92dvh;
+  padding:24px; border-radius:20px; color:#0f172a; background:white; border:1px solid #0f172a12;
+  box-shadow:0 25px 80px #0f172a30; font:14px/1.55 "Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+#focusResult::backdrop {background:#0f172a45;backdrop-filter:blur(5px)}
+#focusResult [hidden] {display:none!important}
+#focusResult .result-heading,#focusResult .result-summary {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#focusResult .result-heading {color:#0f766e;font-size:13px;font-weight:600}
+#focusResult .result-summary {margin:17px 0 22px}
+#focusResult h2 {font-weight:600;font-size:21px;line-height:1.4;margin:0 0 5px;overflow-wrap:anywhere}
+#focusResult strong {font-size:20px;white-space:nowrap;color:#0f766e}
+#focusResult small {font-size:12px;color:#64748b}
+#focusResult label,#focusResult #resultStatus {font-size:13px;color:#475569}
+#focusResult input {box-sizing:border-box;background:#f6f7f9;color:#0f172a;width:100%;padding:11px 13px;border:1px solid #e5e9ef;border-radius:10px;font:inherit;margin:8px 0 5px}
+#focusResult :focus-visible {outline:2px solid #10b98175;outline-offset:2px}
+#focusResult button {background:#f3f5f8;color:#334155;cursor:pointer;border:0;border-radius:10px;padding:10px 12px;font:inherit;font-weight:500}
+#focusResult button:hover {background:#e9edf2}
+#focusResult #resultClose {font-size:21px;width:30px;height:30px;line-height:1;padding:0;background:transparent;color:#64748b}
+#focusResult #resultPlan {background:none;color:#0f766e;font-size:13px;padding:8px 0}
+#focusResult #resultPlan:hover {text-decoration:underline}
+#focusResult .result-buttons {display:flex;flex-wrap:wrap;gap:8px;margin-top:19px}
+#focusResult .result-buttons button {flex:auto}
+#focusResult #resultDone {flex-basis:100%}
+#focusResult #resultDone,#focusResult #resultDone[hidden]+#resultAgain {background:#0f766e;color:white}
+#focusResult #resultDone:hover,#focusResult #resultDone[hidden]+#resultAgain:hover {background:#115e59}
+@media(max-width:410px) {
+  #focusResult {padding:18px}
+  #focusResult .result-buttons button {flex-basis:100%}
+  #focusResult .result-summary {flex-wrap:wrap}
+}
