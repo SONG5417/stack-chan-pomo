@@ -271,16 +271,22 @@ main#pomoView :is(#pomoSync,summary,button[data-close]) {min-width:42px}
   #focusResult .result-summary {flex-wrap:wrap}
 }
 
-/* The desktop iframe keeps its own timeline. Only the standalone app has these controls. */
+/* Both apps use the same sync dialog. Keep the desktop's custom white tick
+   and the text-field padding out of the native checkbox. */
 #pomoView .pomo-plan-consent {padding:10px 12px;background:var(--pomo-soft);border-radius:12px}
-#pomoView .pomo-plan-consent label {display:flex;align-items:center;gap:8px;font-weight:650;color:var(--pomo-text);min-height:30px}
-#pomoView #pomoCloudForm :is(#pomoSyncPlans,#pomoSyncCards) {margin:0;height:19px;width:19px;accent-color:var(--pomo-fill)}
+#pomoView .pomo-plan-consent label {display:flex;align-items:center;gap:10px;font-weight:650;color:var(--pomo-text);min-height:36px;cursor:pointer}
+#pomoView #pomoCloudForm input[type=checkbox] {
+  appearance:auto;display:block;flex:none;margin:0;padding:0;width:20px;height:20px;min-height:0;
+  border:revert;background:revert;accent-color:var(--pomo-fill);cursor:pointer;
+}
+#pomoView #pomoCloudForm input[type=checkbox]::before {content:none}
 .pomo-plan-consent small+label {margin-top:10px}
+.pomo-plan-consent small {display:block;color:var(--pomo-sub);margin-top:4px}
 #pomoUsage:empty {display:none}
 #pomoUsage {color:var(--pomo-accent)}
+/* The desktop iframe keeps its own timeline. Only the standalone app has these controls. */
 #pomoView .agenda-tabs #timerTab:has(#agendaLive:not([hidden])) {flex-wrap:wrap;row-gap:0;padding:2px}
 #agendaLive:not([hidden]) {width:100%;font-size:11px}
-.pomo-plan-consent small {display:block;color:var(--pomo-sub);margin-top:4px}
 main#pomoView:not(.pomo-immersive) .pomo-wrap {padding-bottom:calc(82px + env(safe-area-inset-bottom))}
 main#pomoView .pomo-head {margin-bottom:12px;padding-inline:4px}
 main#pomoView .pomo-head :is(summary,#pomoSync) {background:none;border:0;min-width:34px;color:var(--pomo-sub);padding:6px}
