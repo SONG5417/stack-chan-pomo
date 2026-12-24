@@ -1,10 +1,10 @@
-// 只缓存专注模块的静态资源。工作台 API、用户内容和 GitHub 请求不经过缓存。
+// 只缓存计划与番茄的静态资源。工作台 API、用户内容和 GitHub 请求不经过缓存。
 const base = self.registration.scope;
 // Several GitHub Pages projects can share one origin. Never clear another project's cache.
 const cachePrefix = 'stack-pomo-shell:' + base + ':';
-const cacheName = cachePrefix + '4';
+const cacheName = cachePrefix + '5';
 const assets = ['index.html','manifest.json','style.css','icon-192.png','icon-512.png',
-  ...['index','view','storage','model','timer','stats'].map(name => '' + name + '.js')]
+  ...['index','view','storage','model','timer','stats','decks','review','fsrs'].map(name => '' + name + '.js')]
   .map(path => new URL(path,base).href);
 self.addEventListener('install',event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));

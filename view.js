@@ -1,3 +1,5 @@
+import { localDay, shift } from './model.js';
+
 const paths = {
   clock:'M9 2h6m-3 0v3m7 0 2 2m-9 2v5l3 1M21 14a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
   cloud:'M7 18H6a5 5 0 0 1-1-10 7 7 0 0 1 13.5 1A4.5 4.5 0 0 1 18 18h-1M9 15l3-3 3 3m-3-3v9',
@@ -113,8 +115,15 @@ export const template = `
 </dialog>
 <dialog id="pomoCloud" aria-label="云同步设置">
   <div class="pomo-row"><h2>${icon('cloud')}云同步设置</h2>${close}</div>
-  <p>仅同步番茄日志与标签，含任务标题、绑定编号和复盘。两端使用同一个 Secret Gist，知道链接的人也能读取内容。</p>
+  <p>默认同步番茄日志与标签，含任务标题、绑定编号和复盘。两端使用同一个 Secret Gist，知道链接的人也能读取内容。</p>
   <form id="pomoCloudForm">
+    <div class="pomo-plan-consent">
+      <label><input type="checkbox" id="pomoSyncPlans" aria-describedby="pomoPlansHelp">同时同步计划</label>
+      <small id="pomoPlansHelp">保存即合并学习计划的标题、分类、标签、时间和完成状态。删除也同步。自动任务、备注和日记留在电脑。</small>
+      <label><input type="checkbox" id="pomoSyncCards" aria-describedby="pomoCardsHelp">同步记忆卡片</label>
+      <small id="pomoCardsHelp">电脑发送未暂停的文字卡片、牌组和排程，手机回传评分与复习时间。图片和完整历史留在电脑。两端分别开启。</small>
+    </div>
+    <small id="pomoUsage"></small>
     <input type="file" id="pomoConfigFile" hidden accept=".txt,.md,text/plain,text/markdown">
     <button type="button" id="pomoLoadConfig" title="从本地 .md 或 .txt 笔记填入两项，原文件不会上传">从本地笔记填入</button>
     <label>GitHub Token<input type="password" id="pomoToken" autocomplete="off" placeholder="需要 Gists 读写权限" required></label>
@@ -210,7 +219,11 @@ export function showSettlement(doc, log, actions) {
     await actions.api('/api/tasks/'+encodeURIComponent(task.id),'PATCH',{status:state});
     actions.updated();
   };
-  handle(done, async () => { await update('done'); dialog.close(); });
+  if (log.planId && actions.plans?.complete && actions.plans.pending(log.planId)) {
+    done.hidden = false;
+    done.textContent = '标记计划已完成';
+    handle(done, async () => { await actions.plans.complete(log.planId); dialog.close(); actions.plans.back(); });
+  } else handle(done, async () => { await update('done'); dialog.close(); });
   handle(again,async()=>{
     await lookup;
     if (task?.status === 'todo') await update('doing');
@@ -244,4 +257,346 @@ export function showSettlement(doc, log, actions) {
     });
   }
   return dialog;
+}
+
+// The hosted app has no access to the desktop iframe or its files.
+const agendaDefaults = [
+  ['考研高数','#4a8fd4'],['考研英语','#e6b800'],['考研信号','#8b7bd8'],['上课','#c7ccd6'],
+  ['作业','#b1bfcc'],['SCI','#bf9aff'],['项目','#ffd60a'],['AI','#0a84ff','智能'],['其他','#8e8e93']
+];
+const agendaClock = n => [Math.floor(n/60),n%60].map(x=>('0'+x).slice(-2)).join(':');
+const agendaMinutes = t => Number(t.slice(0,2))*60 + Number(t.slice(3));
+function agendaSpent(ms) {
+  const s=Math.round(ms/1000), h=Math.floor(s/3600), m=Math.floor(s/60)%60;
+  return [h && h+' 小时',m && m+' 分',s%60 && s%60+' 秒'].filter(Boolean).join(' ') || '0 分';
+}
+
+export function setupAgenda({root,storage,message,planChanged,onReview}) {
+  const $ = s=>root.querySelector(s), model=storage.agenda;
+  const node = (type,cls,text)=>{
+    const el=document.createElement(type);
+    el.className=cls;
+    if (text!=null) el.textContent=text;
+    return el;
+  };
+  const glyph = path=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'" stroke-width="1.8"/></svg>';
+  const calendar=glyph('M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M8 3v4m8-4v4M3 10h18M8 15h2');
+  const tomato=glyph('M9 2h6m-3 0v3m7 0 2 2m-9 2v5l3 1M21 14a9 9 0 1 1-18 0 9 9 0 0 1 18 0');
+  const editor=node('dialog','agenda-editor');
+  editor.id='agendaEdit';
+  editor.setAttribute('aria-labelledby','agendaEditorHeading');
+  editor.innerHTML=`<form>
+    <div class="pomo-row"><h2 id="agendaEditorHeading">新建计划</h2>
+      <button type="button" aria-label="关闭" id="agendaCancel">${glyph('M6 6l12 12M18 6 6 18')}</button></div>
+    <label>事项名称<input id="agendaTitle" required maxlength="10000" autocomplete="off" placeholder="这段时间想做什么？"></label>
+    <div class="agenda-pair">
+      <label>标签<select id="agendaTag"></select></label>
+      <label>分类<input id="agendaProject" list="agendaProjects" maxlength="32" placeholder="日常计划"></label>
+      <datalist id="agendaProjects"></datalist>
+    </div>
+    <div class="agenda-pair">
+      <label>安排<select id="agendaKind"><option value="timed">指定时段</option><option value="day">全天</option><option value="later">待安排</option></select></label>
+      <label>日期<input id="agendaDate" type="date" min="0001-01-01" max="9999-12-31" required></label>
+    </div>
+    <div class="agenda-pair" id="agendaTimes">
+      <label>开始<input id="agendaStart" type="time" required></label>
+      <label>结束<input id="agendaEnd" type="time" required></label>
+    </div>
+    <label>优先级<select id="agendaPriority"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
+    <p role="alert"></p>
+    <div class="agenda-buttons"><button type="button" id="agendaDelete">删除</button><button class="pomo-primary" id="agendaSave">保存计划</button></div>
+  </form>`;
+  root.append(editor);
+  $('.pomo-head').insertAdjacentHTML('afterend',`
+    <nav class="agenda-tabs" aria-label="切换功能">
+      <button id="agendaTab" aria-controls="agendaView" aria-pressed="false">${calendar}计划</button>
+      <button id="timerTab" aria-pressed="true">${tomato}番茄<span id="agendaLive" hidden></span></button>
+      <button id="reviewTab" aria-controls="reviewView" aria-pressed="false">${glyph('M7 8h13v12H7zM4 16V4h13M11 12h5m-5 4h3')}卡片</button>
+    </nav>
+    <section id="reviewView" hidden aria-label="记忆卡片"></section>
+    <section id="agendaView" hidden aria-label="我的计划">
+      <div class="agenda-calendar">
+        <div class="pomo-row">
+          <button id="agendaMonth" aria-expanded="false"></button>
+          <div class="pomo-arrows">
+            <button id="agendaPrev" aria-label="上一周">${glyph('M14 6l-6 6 6 6')}</button>
+            <button id="agendaToday">今天</button>
+            <button id="agendaNext" aria-label="下一周">${glyph('M10 6l6 6-6 6')}</button>
+          </div>
+        </div>
+        <div id="agendaDays"></div>
+        <div class="agenda-progress">
+          <div class="pomo-row"><h2 id="agendaHeading"></h2><span id="agendaSummary"></span></div>
+          <progress aria-label="计划完成进度"></progress>
+        </div>
+      </div>
+      <div class="agenda-day">
+        <div class="pomo-row">
+          <div id="agendaFilters" role="group" aria-label="筛选计划">
+            <button data-list="day" aria-pressed="true">当天</button>
+            <button data-list="open" aria-pressed="false">未完成</button>
+            <button data-list="later" aria-pressed="false">待安排</button>
+          </div>
+          <button id="agendaNew">${glyph('M12 5v14M5 12h14')}新建</button>
+        </div>
+        <div id="agendaCards"></div>
+        <button id="agendaConnect" hidden>连接电脑计划 · 设置同步</button>
+      </div>
+    </section>`);
+  const region=$('#agendaView'), title=$('#agendaTitle'), dateInput=$('#agendaDate');
+  const startInput=$('#agendaStart'), endInput=$('#agendaEnd'), kind=$('#agendaKind');
+  const warn=editor.querySelector('[role=alert]');
+  let today=localDay(), day=today, list='day', expanded=false, editing=null, totals={}, active='';
+  const dayAt=d=>new Date(d+'T12:00:00');
+  const dateName=d=>+d.slice(5,7)+'月'+ +d.slice(8)+'日';
+  function tags(tasks) {
+    const labels=new Map(agendaDefaults.map(([id,color,name=id])=>[id,{id,name,color}]));
+    for (const t of storage.snapshot().tags) {
+      if (t.deleted || !t.id.startsWith('plan-tag:')) continue;
+      const id=t.id.slice(9);
+      labels.set(id,{id,name:t.name,color:t.color});
+    }
+    for (const {tag} of tasks) {
+      if (tag && !labels.has(tag)) labels.set(tag,{id:tag,name:tag,color:'#668b89'});
+    }
+    return labels;
+  }
+  function toggle(show,review=false) {
+    $('#pomoMessage').hidden=true;
+    $('#agendaTab').setAttribute('aria-pressed',show);
+    $('#timerTab').setAttribute('aria-pressed',!show&&!review);
+    $('#reviewTab').setAttribute('aria-pressed',review);
+    $('#reviewView').hidden=!review;
+    $('.pomo-layout').hidden=show||review;
+    region.hidden=!show;
+    $('h1').textContent=show?'我的计划':review?'记忆卡片':'番茄专注';
+    root.classList.toggle('agenda-open',show||review);
+    root.scrollTop=0;
+    if (show) render();
+    if (review) onReview();
+  }
+  function choose(date,filter='day') {
+    day=date; list=filter; render();
+  }
+  $('#timerTab').onclick=()=>toggle(false);
+  $('#reviewTab').onclick=()=>toggle(false,true);
+  $('#agendaTab').onclick=()=>toggle(true);
+  $('#agendaConnect').onclick=()=>$('#pomoSync').click();
+  $('#agendaToday').onclick=()=>{ expanded=false; choose(localDay()); };
+  $('#agendaMonth').onclick=()=>{ expanded=!expanded; render(); };
+  for (const delta of [-1,1]) {
+    $(delta===1?'#agendaNext':'#agendaPrev').onclick=()=>{
+      if (!expanded) return choose(shift(day,delta*7));
+      const d=dayAt(day);
+      d.setMonth(d.getMonth()+delta,1);
+      choose(localDay(d));
+    };
+  }
+  $('#agendaFilters').onclick=e=>{
+    if (e.target.dataset.list) choose(day,e.target.dataset.list);
+  };
+  function drawCalendar(tasks) {
+    const month=day.slice(0,7), counts=new Map();
+    for(const t of tasks) if (!t.unscheduled) counts.set(t.date,(counts.get(t.date)||0)+1);
+    const heading=$('#agendaMonth');
+    heading.textContent=month.slice(0,4)+'年 '+Number(month.slice(5))+'月';
+    heading.setAttribute('aria-expanded',expanded);
+    heading.setAttribute('aria-label',heading.textContent+(expanded?'，收起月历':'，展开月历'));
+    $('#agendaPrev').setAttribute('aria-label',expanded?'上个月':'上一周');
+    $('#agendaNext').setAttribute('aria-label',expanded?'下个月':'下一周');
+    const first=expanded?month+'-01':day;
+    const monday=shift(first,-((dayAt(first).getDay()+6)%7));
+    const grid=$('#agendaDays');
+    grid.replaceChildren(...Array.from('一二三四五六日',n=>node('span','',n)));
+    for (let i=0; i<(expanded?42:7); i++) {
+      const d=shift(monday,i);
+      if (expanded && i>=28 && i%7===0 && !d.startsWith(month)) break;
+      const b=node('button',d.startsWith(month)?'':'outside',Number(d.slice(-2)));
+      b.setAttribute('aria-label',dateName(d)+'，'+(counts.get(d)||0)+' 项');
+      b.setAttribute('aria-pressed',day===d && list!=='later');
+      if (d===today) b.setAttribute('aria-current','date');
+      if (counts.has(d)) b.classList.add('has-items');
+      b.onclick=()=>{ expanded=false; choose(d); };
+      grid.append(b);
+    }
+  }
+  function focus(t,tag) {
+    const prefs=storage.getSettings();
+    const detail={prepare:true,planId:t.id,id:'plan:'+t.id,name:tag.name,
+      minutes:prefs.mode==='open'?'open':prefs.length||25,tag:{...tag,id:'plan-tag:'+tag.id}};
+    document.dispatchEvent(new CustomEvent('pomo:launch',{detail}));
+    if (detail.error) return message(detail.error);
+    toggle(false);
+  }
+  function change(fn) {
+    const result=fn();
+    render();
+    planChanged();
+    return result;
+  }
+  function card(t,tag) {
+    const item=node('article','agenda-item');
+    item.classList.toggle('is-done',!!t.manualDone);
+    item.style.setProperty('--agenda-color',tag.color);
+    const check=node('button','agenda-check');
+    check.setAttribute('aria-pressed',!!t.manualDone);
+    check.setAttribute('aria-label',(t.manualDone?'取消完成 ':'标记完成 ')+t.title);
+    check.innerHTML=glyph('M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0'+(t.manualDone?'M8 12l3 3 5-6':''));
+    check.onclick=()=>{
+      try {change(()=>model.put({...t,manualDone:!t.manualDone},t));}
+      catch (err) {message(err.message);render();}
+    };
+    const edit=node('button','agenda-edit');
+    edit.setAttribute('aria-label','编辑 '+t.title);
+    edit.onclick=()=>editItem(t);
+    const info=node('div','agenda-info',t.unscheduled?'待安排':t.allDay?'全天':t.startTime||'未定时');
+    if (!t.unscheduled && !t.allDay && t.endTime) info.append(node('small','',t.endTime));
+    const meta=node('span','agenda-meta');
+    meta.append(node('span','agenda-label',tag.name));
+    if (t.priority==='high') meta.append(node('b','','重要'));
+    if (totals[t.id]) meta.append(node('span','agenda-actual','已专注 '+agendaSpent(totals[t.id])));
+    else if(t.project) meta.append(node('span','',t.project));
+    edit.append(node('strong','',t.title),meta);
+    const go=node('button','agenda-focus',t.id===active?'返回':'专注');
+    go.insertAdjacentHTML('afterbegin',glyph('M6 4.5v15l13-7.5z'));
+    go.onclick=()=>focus(t,tag);
+    const content=node('div','agenda-entry');
+    content.append(check,edit,go);
+    item.append(info,content);
+    return item;
+  }
+  function render() {
+    if(region.hidden) return;
+    const cards=$('#agendaCards');
+    try {
+      const tasks=model.tasks(), labels=tags(tasks);
+      drawCalendar(tasks);
+      const rows=tasks.filter(t=>list==='later'?t.unscheduled:!t.unscheduled && t.date===day);
+      const done=rows.filter(t=>t.manualDone).length;
+      const sum=rows.reduce((total,t)=>total+(totals[t.id]||0),0);
+      $('#agendaHeading').textContent='已完成 '+done+' / '+rows.length;
+      $('#agendaSummary').textContent='累计专注 '+agendaSpent(sum);
+      const progress=$('.agenda-progress progress');
+      progress.max=rows.length||1;
+      progress.value=done;
+      const pending=tasks.filter(t=>t.unscheduled).length;
+      for(const b of $('#agendaFilters').children) {
+        b.setAttribute('aria-pressed',b.dataset.list===list);
+        if(b.dataset.list==='later') b.textContent='待安排'+(pending?' '+pending:'');
+      }
+      const visible=rows.filter(t=>list!=='open'||!t.manualDone).sort((a,b)=>
+        Number(!!b.allDay)-Number(!!a.allDay)||(a.startTime||'').localeCompare(b.startTime||''));
+      cards.replaceChildren(...visible.map(t=>card(t,labels.get(t.tag)||labels.get('其他'))));
+      if(!visible.length) {
+        const empty=node('div','agenda-empty');
+        empty.innerHTML=glyph('M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M8 3v4m8-4v4M3 10h18M9 15l2 2 4-4');
+        empty.append(node('strong','',list==='later'?'没有待安排的事项':list==='open'&&rows.length?'当天计划已完成':'这一天还没有安排'));
+        const add=node('button','','＋ 新建计划');
+        add.onclick=()=>editItem();
+        empty.append(add);
+        cards.append(empty);
+      }
+      $('#agendaConnect').hidden=!!storage.getConfig()?.syncPlans;
+    } catch (err) {cards.replaceChildren(node('p','',err.message));}
+  }
+
+  function adjustFields() {
+    dateInput.disabled=kind.value==='later';
+    $('#agendaTimes').hidden=startInput.disabled=endInput.disabled=kind.value!=='timed';
+  }
+  kind.onchange=adjustFields;
+  function editItem(t=null) {
+    editing=t;
+    const tasks=model.tasks();
+    const now=new Date();
+    const minutes=day===today?Math.max(360,Math.min(1320,Math.ceil((now.getHours()*60+now.getMinutes())/10)*10)):480;
+    title.value=t?.title||'';
+    dateInput.value=t?.date||day;
+    startInput.value=t?.startTime||agendaClock(minutes);
+    endInput.value=t?.endTime||agendaClock(minutes+60);
+    kind.value=t?.unscheduled||list==='later'?'later':t?.allDay?'day':'timed';
+    $('#agendaProject').value=t?.project||'';
+    const projects=new Set(['考研学习','工作台开发','论文写作','日常计划',...tasks.map(t=>t.project)]);
+    $('#agendaProjects').replaceChildren(...[...projects].map(p=>new Option(p,p)));
+    $('#agendaPriority').value=t?.priority||'medium';
+    $('#agendaTag').replaceChildren(...[...tags(tasks).values()].map(tag=>new Option(tag.name,tag.id)));
+    $('#agendaTag').value=t?.tag||'考研高数';
+    $('#agendaEditorHeading').textContent=t?'编辑计划':'新建计划';
+    $('#agendaDelete').hidden=!t;
+    warn.textContent='';
+    adjustFields();
+    editor.showModal();
+    title.focus();
+  }
+  $('#agendaNew').onclick=()=>editItem();
+  $('#agendaCancel').onclick=()=>editor.close();
+  $('#agendaDelete').onclick=()=>{
+    if (!editing || !window.confirm('删除「'+editing.title+'」？专注记录会保留。'+
+      (storage.getConfig()?.syncPlans?'删除会同步到其他设备。':''))) return;
+    try {change(()=>model.remove(editing));editor.close();}
+    catch(err){warn.textContent=err.message;}
+  };
+  editor.querySelector('form').onsubmit=e=>{
+    e.preventDefault();
+    const timed=kind.value==='timed', later=kind.value==='later';
+    const minutes=timed?agendaMinutes(endInput.value)-agendaMinutes(startInput.value):0;
+    if(!title.value.trim()) {warn.textContent='请填写事项名称。';return;}
+    if(timed && minutes<10) {warn.textContent='结束时间应比开始时间晚至少 10 分钟，跨天请分两次安排。';return;}
+    const task={...editing,title:title.value.trim(),date:later?'':dateInput.value,
+      project:$('#agendaProject').value.trim()||'日常计划',tag:$('#agendaTag').value,
+      lane:'mac',priority:$('#agendaPriority').value,
+      allDay:kind.value==='day',unscheduled:later,
+      ...(timed?{startTime:startInput.value,endTime:endInput.value,goalMinutes:minutes}:{})};
+    try {
+      model.put(task,editing);
+      editor.close();
+      choose(task.date||day,later?'later':'day');
+      planChanged();
+    } catch(err) {warn.textContent=err.message;}
+  };
+
+  function back(id) {
+    const t=model.tasks().find(t=>t.id===id);
+    if (t) {day=t.date||day; list=t.unscheduled?'later':'day';}
+    toggle(true);
+  }
+  document.addEventListener('pomo:back-plan',()=>back(active));
+  document.addEventListener('pomo:plan-totals',e=>{totals=e.detail;render();});
+  document.addEventListener('pomo:tick',({detail})=>{
+    const live=$('#agendaLive');
+    live.hidden=!detail.active;
+    live.textContent=detail.active?(detail.paused?'暂停 ':'')+detail.time:'';
+    if (active!==detail.planId) {active=detail.planId;render();}
+  });
+  window.addEventListener('storage',e=>{if(e.key==='pomo_agenda')render();});
+  setInterval(()=>{
+    if (today===localDay()) return;
+    if (day===today && !editor.open) day=localDay();
+    today=localDay();
+    render();
+  },30000);
+  // Standalone sessions can be filed once, even across a reload or a retry.
+  document.addEventListener('pomo:settled',({detail:actions})=>{
+    let target=active;
+    const lookup=id=>model.tasks().find(t=>t.id===id);
+    actions.plans={
+      pending:id=>{target=id; const t=lookup(id);return t&&!t.manualDone;},
+      complete:id=>{
+        const t=lookup(id);
+        if (t && !t.manualDone) change(()=>model.put({...t,manualDone:true},t));
+      },
+      back:()=>back(target),
+      findSession:async log=>{target='focus-'+log.id;return lookup(target)?.id;},
+      appendToday:async (title,minutes,task,log)=>{
+        target='focus-'+log.id;
+        if (lookup(target)) return target;
+        const when=new Date(log.startTime), date=localDay(when);
+        const from=Math.min(1429,when.getHours()*60+when.getMinutes());
+        const to=Math.min(1439,from+Math.max(10,Math.round(minutes)));
+        const tag=log.tagId.startsWith('plan-tag:')?log.tagId.slice(9):'其他';
+        change(()=>model.put({id:target,title,date,tag,startTime:agendaClock(from),endTime:agendaClock(to),manualDone:true}));
+        return target;
+      }
+    };
+  });
 }

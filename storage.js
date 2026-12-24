@@ -1,6 +1,7 @@
 import { initialTags, localDay } from './model.js';
 
 const fileName = 'pomodoro-data.json';
+const agendaFile = 'study-plans.json';
 const validText = x => typeof x === 'string' && x.trim() && x.length <= 160;
 const validColor = x => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x);
 const timestamp = x => Number.isSafeInteger(x) && x >= 0 && x <= 8640000000000000;
@@ -161,7 +162,7 @@ function gistRequestError(response) {
   return new Error('GitHub（' + status + '）' + hint);
 }
 
-async function request(config, method = 'GET', data, revision = '') {
+async function request(config, method = 'GET', data, revision = '', file = fileName) {
   const { token, gistId } = credentials(config.token, config.gistId);
   const headers = { Accept:'application/vnd.github+json', Authorization:'Bearer ' + token };
   if (data) headers['Content-Type'] = 'application/json';
@@ -170,7 +171,7 @@ async function request(config, method = 'GET', data, revision = '') {
   try {
     const response = await fetch('https://api.github.com/gists/' + gistId + revision, {
       method, headers, signal:controller.signal, cache:'no-store', redirect:'error', credentials:'omit',
-      body: data ? JSON.stringify({ files:{ [fileName]:{ content:JSON.stringify(data) } } }) : undefined
+      body: data ? JSON.stringify({files:file===null ? data : {[file]:{content:JSON.stringify(data)}}}) : undefined
     });
     if (!response.ok) throw gistRequestError(response);
     return await response.json();
@@ -179,10 +180,11 @@ async function request(config, method = 'GET', data, revision = '') {
   }
 }
 
-async function readRemote(gist) {
+async function readGistFile(gist, name) {
   if (!gist?.files || gist.truncated) throw new Error('Gist 文件列表不完整，已停止同步。');
-  const file = gist.files[fileName];
-  if (!file) return { pomodoro_logs:[], tags:[] };
+  if (!Object.hasOwn(gist.files,name)) return undefined;
+  const file = gist.files[name];
+  if (!file) throw new Error('云端内容不完整，已停止同步。');
   let content = file.content;
   if (file.truncated) {
     // 大文件只读 GitHub 的版本化 raw 地址，不向其他域转发 Token。
@@ -193,12 +195,133 @@ async function readRemote(gist) {
     content = await response.text();
   }
   if (typeof content !== 'string') throw new Error('云端内容不完整，已停止同步。');
-  let data;
-  try { data = JSON.parse(content); } catch { throw new Error('云端 JSON 损坏，未覆盖。'); }
+  try { return JSON.parse(content); } catch { throw new Error('云端 JSON 损坏，未覆盖。'); }
+}
+async function readRemote(gist) {
+  const data = await readGistFile(gist,fileName);
+  if (data === undefined) return { pomodoro_logs:[], tags:[] };
   return parseData(data && Object.keys(data).length === 0 && typeof data === 'object' ? [] : data);
 }
 
 const version = gist => gist.history?.[0]?.version;
+
+// Old clients only PATCH pomodoro-data.json. Keep the opt-in plan history in its own file.
+async function exchangeAgenda(agenda, config, base, ensureCurrent) {
+  if (!config.syncPlans || !agenda) return base;
+  const read = async gist => {
+    if (gist.public !== false) throw new Error('请使用已确认的 Secret Gist 同步计划。');
+    const data = await readGistFile(gist,agendaFile);
+    if (data === null) throw new Error('云端计划文件为空，未覆盖。');
+    ensureCurrent();
+    return data ?? null;
+  };
+  for (let n=0; n<3; n++) {
+    const remote = await read(base);
+    const merged = await agenda.exchange(config.gistId,remote,ensureCurrent);
+    ensureCurrent();
+    if (same(merged,remote)) return base;
+    const result = await request(config,'PATCH',merged,'',agendaFile);
+    ensureCurrent();
+    const verified = await request(config);
+    const current = await read(verified);
+    // Recover edits committed while this device was preparing its PATCH.
+    const history = result.history?.[1] ? result.history : verified.history;
+    if (version(base) && history?.[1] && history[1].version !== version(base) && history[0].version !== version(base)) {
+      const at = history.findIndex(row=>row.version===version(base));
+      for (const row of history.slice(1,at<0 ? undefined : at).reverse()) {
+        if (!/^[a-f\d]+$/i.test(row.version)) throw new Error('云端版本无效。');
+        const prior = await read(await request(config,'GET',null,'/'+row.version));
+        if (prior) await agenda.exchange(config.gistId,prior,ensureCurrent);
+      }
+    } else if (same(current,merged)) return verified;
+    base = verified;
+  }
+  throw new Error('计划仍在变化，已保留本机内容，请稍后重试。');
+}
+
+const reviewFilePattern=/^memory-reviews-[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}\.json$/i;
+export function mobileRatings(file) {
+  if (!file || file.version!==1 || !Array.isArray(file.reviews)) throw new Error('手机评分文件无效。');
+  return file.reviews.map(r=>{
+    if (!r || ![1,2,3,4].includes(r.grade) || !Number.isSafeInteger(r.version) || r.version<0 ||
+        ![r.id,r.reviewId].every(id=>typeof id==='string' && reviewFilePattern.test('memory-reviews-'+id+'.json')) ||
+        typeof r.reviewedAt!=='string' || !Number.isFinite(Date.parse(r.reviewedAt))) throw new Error('手机评分格式无效。');
+    const {id,version,grade,reviewId,reviewedAt}=r;
+    return {id,version,grade,reviewId,reviewedAt};
+  });
+}
+
+// Only the desktop can publish card text. Each device owns one small outbox.
+// A failed PATCH is safe to replay: the desktop verifies the operation ID and version.
+async function desktopCardPatch(gist,ensureCurrent) {
+  const response=await fetch('/api/cards',{cache:'no-store',signal:AbortSignal.timeout(20000)});
+  if (!response.ok) throw new Error('无法读取本机牌库。');
+  const {cards,mobileReview}=await response.json();
+  if (!Array.isArray(cards)) throw new Error('本机牌库格式无效，已停止同步。');
+  const byId=new Map(cards.map(c=>[c.id,c]));
+  const queue=[];
+  for (const name of Object.keys(gist.files).filter(name=>reviewFilePattern.test(name))) {
+    queue.push(...mobileRatings(await readGistFile(gist,name)));
+  }
+  queue.sort((a,b)=>Date.parse(a.reviewedAt)-Date.parse(b.reviewedAt));
+  let changed=false;
+  for (const event of queue) {
+    const item=byId.get(event.id);
+    if (!item || item.suspended || item.version!==event.version) continue;
+    if (!mobileReview) throw new Error('请重启电脑工作台服务后再同步卡片。');
+    ensureCurrent();
+    const res=await fetch('/api/cards/'+event.id+'/review',{method:'POST',redirect:'error',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(event),signal:AbortSignal.timeout(20000)});
+    if (!res.ok) throw new Error('手机评分暂未写入，请检查两端时间和卡片版本后重试。');
+    byId.set(event.id,await res.json());
+    changed=true;
+  }
+  if (changed) globalThis.document?.dispatchEvent(new CustomEvent('cards:replayed'));
+  const files=cardFiles([...byId.values()].filter(c=>!c.suspended),Object.keys(gist.files));
+  for (const [key,file] of Object.entries(files)) {
+    if (file && file.content===gist.files[key]?.content) delete files[key];
+  }
+  return files;
+}
+
+async function syncCompanions(storage,config,base,ensureCurrent) {
+  ensureCurrent();
+  let failure;
+  try {base=await exchangeAgenda(storage.agenda,config,base,ensureCurrent);}
+  catch(err) {failure=err;}
+  ensureCurrent();
+  if (config.syncCards===true) {
+    if (base.public!==false || base.truncated) throw new Error('请使用完整的 Secret Gist 同步卡片。');
+    let files;
+    if (storage.cards) {
+      const deck=await readCardFiles(base);
+      if (!deck) throw new Error('电脑端还未发送牌库，请先在电脑勾选「同步记忆卡片」并同步。');
+      ensureCurrent();
+      const name=storage.cards.file();
+      const old=await readGistFile(base,name);
+      const outbox=await storage.cards.accept(config.gistId,deck,old===undefined?[]:mobileRatings(old),ensureCurrent);
+      files=!outbox.reviews.length && !old || same(outbox,old) ? {} : {[name]:{content:JSON.stringify(outbox)}};
+    } else if (storage instanceof BackendFocusStorage) files=await desktopCardPatch(base,ensureCurrent);
+    else throw new Error('手机牌库尚未就绪。');
+    if (Object.keys(files).length) {
+      if (Object.values({...base.files,...files}).filter(Boolean).length>300)
+        throw new Error('同步文件已达到 300 个，请备份后改用新 Gist。');
+      ensureCurrent();
+      await request(config,'PATCH',files,'',null);
+      ensureCurrent();
+      base=await request(config);
+      ensureCurrent();
+      for (const [name,file] of Object.entries(files)) {
+        if (file ? !same(await readGistFile(base,name),JSON.parse(file.content)) : base.files[name])
+          throw new Error('卡片正在另一端更新，请稍后重试。');
+      }
+    }
+  }
+  const sizes=Object.entries(base.files).filter(([name])=>[fileName,agendaFile].includes(name) ||
+    /^memory-cards(-\d+)?\.json$/.test(name) || reviewFilePattern.test(name));
+  storage.syncedBytes=sizes.reduce((n,[,file])=>n+(file.size??new TextEncoder().encode(file.content||'').length),0);
+  if (failure) throw failure;
+}
 
 // Only the desktop supplies this catalog. A failed read must never imply
 // deletion of every plan label. No task text, editor flags or paths leave it.
@@ -251,7 +374,10 @@ export class FocusStorage {
   getTimer() { return this.read('pomo_timer', null); }
   saveTimer(value) { this.write('pomo_timer', value); }
   getConfig() { return this.read('pomo_gist', null); }
-  saveConfig(value) { this.write('pomo_gist', value && credentials(value.token, value.gistId)); }
+  saveConfig(value) {
+    this.write('pomo_gist', value && { ...credentials(value.token, value.gistId),
+      ...(value.syncPlans === true ? {syncPlans:true} : {}), ...(value.syncCards === true ? {syncCards:true} : {}) });
+  }
   snapshot() {
     return parseData({ pomodoro_logs:this.read('pomodoro_logs', []), tags:this.read('pomodoro_tags', initialTags) });
   }
@@ -304,7 +430,8 @@ export class FocusStorage {
         // 网络等待期间本机可能完成新的专注，始终在锁内重新读本地。
         const changes = catalog ? planTagPatch(catalog,this.snapshot().tags,remote.tags) : [];
         const data = await this.merge(changes.length ? {...remote,tags:remote.tags.concat(changes)} : remote);
-        if (base.files[fileName] && JSON.stringify(mergeData(remote, data)) === JSON.stringify(remote)) return;
+        if (base.files[fileName] && same(mergeData(remote, data),remote))
+          return syncCompanions(this, config, base, ensureCurrent);
         ensureCurrent();
         const result = await request(config, 'PATCH', cloudData(data));
         ensureCurrent();
@@ -324,7 +451,7 @@ export class FocusStorage {
           }
           continue;
         }
-        if (JSON.stringify(mergeData(latest,current)) === JSON.stringify(latest)) return;
+        if (same(mergeData(latest,current),latest)) return syncCompanions(this, config, verified, ensureCurrent);
       }
       throw new Error('云端仍在变化，已保留本地合并结果，请稍后重试。');
     });
@@ -526,3 +653,152 @@ export class BackendFocusStorage extends FocusStorage {
     return this.queue;
   }
 }
+
+// The phone receives study text and the current FSRS state, never an entire
+// desktop record. Project again at both file boundaries, including nested data.
+const cardFileLimit = 600 * 1024;
+const cardFileMax = 300;
+const cardFileUuid = /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
+const cardFileExtra = /^memory-cards-(?:[2-9]|[1-9]\d+)\.json$/;
+const cardFileName = n => n===1 ? 'memory-cards.json' : 'memory-cards-'+n+'.json';
+function cardFileCheck(ok, reason='卡片字段无效') {
+  if (!ok) throw new Error(reason+'，已停止同步。');
+}
+function cardFileCount(count) {
+  cardFileCheck(count<=cardFileMax,'卡片分片与 Gist 其他文件合计超过 300 个，请腾出空间');
+}
+function cardFileText(text, max, required=true) {
+  cardFileCheck(typeof text==='string' && text.length<=max && (!required || text.trim()));
+  cardFileCheck(!/data:image\/[\w.+-]+;base64,/i.test(text),'卡片正文包含内嵌图片，请先移除图片数据');
+  return text;
+}
+function cardFileInstant(value) {
+  if (value instanceof Date && Number.isFinite(+value)) value = value.toISOString();
+  cardFileCheck(typeof value==='string' && Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString()===value,'卡片排程时间无效');
+  return value;
+}
+function cardFileSchedule(value) {
+  cardFileCheck(value && typeof value==='object' && !Array.isArray(value));
+  const {cardId,state,scheduleStatus,stability,stabilityFast,difficulty,reps,lapses,scheduledDays,learningStep} = value;
+  const dueAt = cardFileInstant(value.dueAt);
+  const lastReviewAt = value.lastReviewAt===null ? null : cardFileInstant(value.lastReviewAt);
+  cardFileCheck(typeof cardId==='string' && cardFileUuid.test(cardId) &&
+    [0,1,2,3].includes(state) && scheduleStatus===['new','learning','review','learning'][state] &&
+    [reps,lapses,learningStep].every(n=>Number.isSafeInteger(n) && n>=0) && lapses<=reps &&
+    [scheduledDays,stability,stabilityFast,difficulty].every(n=>Number.isFinite(n) && n>=0) && difficulty<=10 &&
+    (state===0 ? lastReviewAt===null && reps===0 && stability===0 && stabilityFast===0 && difficulty===0 :
+      lastReviewAt!==null && dueAt>=lastReviewAt && reps>0 && stability>0 && stabilityFast>0 && difficulty>=1),
+    '卡片 FSRS 排程无效');
+  return {cardId,state,scheduleStatus,stability,stabilityFast,difficulty,dueAt,lastReviewAt,reps,lapses,scheduledDays,learningStep};
+}
+export function projectMobileCard(item) {
+  cardFileCheck(item && typeof item==='object' && !Array.isArray(item));
+  const {id,kind,version,suspended} = item;
+  cardFileCheck(typeof id==='string' && cardFileUuid.test(id) && Number.isSafeInteger(version) &&
+    version>=0 && typeof suspended==='boolean');
+  cardFileCheck(['basic','choice','cloze','vocabulary'].includes(kind),'无法识别卡片类型');
+  const deck = cardFileText(item.deck,80);
+  // Chapters were optional on desktop cards created before the shelf update.
+  const chapter = cardFileText(item.chapter ?? '',80,false);
+  const front = cardFileText(item.front,10000);
+  const back = cardFileText(item.back,30000,kind==='basic' || kind==='vocabulary');
+  let vocabulary = null, choices = null, correct = null;
+  if (kind==='vocabulary') {
+    const word = item.vocabulary;
+    cardFileCheck(word && ['meaning','spelling'].includes(word.direction),'单词卡片方向无效');
+    vocabulary = {word:cardFileText(word.word,100),meaning:cardFileText(word.meaning,2000),
+      phonetic:cardFileText(word.phonetic,200,false),example:cardFileText(word.example,3000,false),
+      translation:cardFileText(word.translation,3000,false),direction:word.direction};
+  } else if (kind==='choice') {
+    cardFileCheck(Array.isArray(item.choices) && item.choices.length>=2 && item.choices.length<=10,'选择题选项无效');
+    choices = Array.from(item.choices,text=>cardFileText(text,2000));
+    cardFileCheck(Array.isArray(item.correct) && item.correct.length>0 && item.correct.length<=choices.length &&
+      new Set(item.correct).size===item.correct.length &&
+      item.correct.every(n=>Number.isInteger(n) && n>=0 && n<choices.length),'选择题答案无效');
+    correct = [...item.correct];
+  } else if (kind==='cloze') {
+    cardFileCheck(/\{\{[^{}\n]*[^{}\s][^{}\n]*\}\}/.test(front),'挖空卡片缺少填空位置');
+  }
+  const schedule = cardFileSchedule(item.schedule);
+  const image = (flag,key)=>{
+    cardFileCheck(flag===undefined || typeof flag==='boolean');
+    return flag===true || (typeof key==='string' && key.length>0);
+  };
+  return {id,kind,deck,chapter,front,back,vocabulary,choices,correct,version,schedule,suspended,
+    hasQuestionImage:image(item.hasQuestionImage,item.questionImageId),
+    hasThumbnail:image(item.hasThumbnail,item.thumbnailId)};
+}
+
+function cardFileUnique(item,ids) {
+  const row = projectMobileCard(item);
+  const key = row.id.toLowerCase();
+  cardFileCheck(!ids.has(key),'存在重复的卡片编号');
+  ids.add(key);
+  return row;
+}
+export function cardFiles(cards, existingNames=[]) {
+  cardFileCheck(Array.isArray(cards),'卡片列表无效');
+  const files = {}, ids = new Set(), parts = [[]], encoder = new TextEncoder();
+  // Reserve enough bytes for the largest possible part count. Count UTF-8
+  // bytes of escaped JSON, rather than UTF-16 length or the source text.
+  const overhead = JSON.stringify({version:1,cards:[],parts:cardFileMax}).length;
+  let size = overhead;
+  for (const item of cards) {
+    const row = cardFileUnique(item,ids);
+    const bytes = encoder.encode(JSON.stringify(row)).length;
+    cardFileCheck(bytes+overhead<=cardFileLimit,'单张卡片超过 600 KiB');
+    if (size+bytes+(parts.at(-1).length ? 1 : 0)>cardFileLimit) {
+      cardFileCount(parts.length+1);
+      parts.push([]);
+      size = overhead;
+    }
+    const part = parts.at(-1);
+    size += bytes+(part.length ? 1 : 0);
+    part.push(row);
+  }
+  const names = [...new Set(existingNames)];
+  const other = names.filter(name=>!cardFileExtra.test(name) && name!==cardFileName(1));
+  cardFileCount(other.length+parts.length);
+  parts.forEach((rows,i)=>{
+    files[cardFileName(i+1)] = {content:JSON.stringify({version:1,cards:rows,parts:parts.length})};
+  });
+  for (const name of names.sort()) {
+    if (cardFileExtra.test(name) && !Object.hasOwn(files,name)) files[name] = null;
+  }
+  return files;
+}
+
+export const readCardFiles = async gist => {
+  cardFileCheck(gist?.files && typeof gist.files==='object' && !Array.isArray(gist.files),'Gist 文件列表无效');
+  const names = Object.keys(gist.files);
+  cardFileCount(names.length);
+  const extra = names.filter(name=>cardFileExtra.test(name));
+  const encoder = new TextEncoder();
+  const read = async name=>{
+    const {size, content} = gist.files[name] || {};
+    cardFileCheck(!(size>cardFileLimit) && (typeof content!=='string' || encoder.encode(content).length<=cardFileLimit),
+      '卡片分片超过 600 KiB');
+    return readGistFile(gist,name);
+  };
+  const first = await read(cardFileName(1));
+  if (first===undefined) {
+    cardFileCheck(!extra.length,'缺少卡片主文件');
+    return null;
+  }
+  const count = first && first.parts===undefined ? 1 : first?.parts;
+  cardFileCheck(Number.isInteger(count) && count>0,'卡片分片数量无效');
+  cardFileCount(count);
+  cardFileCheck(extra.length===count-1,'卡片分片缺失或数量不符');
+  const ids = new Set(), cards = [];
+  for (let i=1;i<=count;i++) {
+    const part = i===1 ? first : await read(cardFileName(i));
+    cardFileCheck(part && part.version===1 && (part.parts===count || i===1 && part.parts===undefined) &&
+      Array.isArray(part.cards) && (count===1 || part.cards.length),'卡片分片缺失、版本或内容无效');
+    if (gist.files[cardFileName(i)].truncated) {
+      cardFileCheck(encoder.encode(JSON.stringify(part)).length<=cardFileLimit,'卡片分片超过 600 KiB');
+    }
+    for (const item of part.cards) cards.push(cardFileUnique(item,ids));
+  }
+  return cards;
+};

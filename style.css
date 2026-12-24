@@ -164,7 +164,8 @@
 .pomo-immersive .pomo-clock { background:none; border:none; box-shadow:none; gap:18px }
 .pomo-immersive .pomo-dial { width:min(100%,50dvh) }
 @media(prefers-reduced-motion:reduce) {#pomoRing { transition:none }}
-#pomoMessage { position:fixed; z-index:30; bottom:28px; left:50%; transform:translateX(-50%); color:white; background:#1b3b30; border-radius:12px; padding:12px 18px; width:max-content; max-width:85vw }
+#pomoMessage { position:fixed; z-index:30; bottom:28px; left:50%; transform:translateX(-50%); color:white; background:#1b3b30; border-radius:12px; padding:12px 18px; width:max-content; max-width:85vw;pointer-events:none }
+#pomoView:has(#reviewTab[aria-pressed=true]) #pomoMessage {bottom:auto;top:10px}
 #pomoView dialog { background:var(--pomo-card); color:var(--pomo-text); border-radius:18px; padding:22px; width:min(430px,94vw); border:1px solid var(--pomo-line); box-shadow:0 14px 54px #0002 }
 #pomoView dialog::backdrop { background:#12251e66 }
 #pomoView dialog p { color:var(--pomo-sub); font-size:13px; line-height:1.7 }
@@ -269,3 +270,284 @@ main#pomoView :is(#pomoSync,summary,button[data-close]) {min-width:42px}
   #focusResult .result-buttons button {flex-basis:100%}
   #focusResult .result-summary {flex-wrap:wrap}
 }
+
+/* The desktop iframe keeps its own timeline. Only the standalone app has these controls. */
+#pomoView .pomo-plan-consent {padding:10px 12px;background:var(--pomo-soft);border-radius:12px}
+#pomoView .pomo-plan-consent label {display:flex;align-items:center;gap:8px;font-weight:650;color:var(--pomo-text);min-height:30px}
+#pomoView #pomoCloudForm :is(#pomoSyncPlans,#pomoSyncCards) {margin:0;height:19px;width:19px;accent-color:var(--pomo-fill)}
+.pomo-plan-consent small+label {margin-top:10px}
+#pomoUsage:empty {display:none}
+#pomoUsage {color:var(--pomo-accent)}
+#pomoView .agenda-tabs #timerTab:has(#agendaLive:not([hidden])) {flex-wrap:wrap;row-gap:0;padding:2px}
+#agendaLive:not([hidden]) {width:100%;font-size:11px}
+.pomo-plan-consent small {display:block;color:var(--pomo-sub);margin-top:4px}
+main#pomoView:not(.pomo-immersive) .pomo-wrap {padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+main#pomoView .pomo-head {margin-bottom:12px;padding-inline:4px}
+main#pomoView .pomo-head :is(summary,#pomoSync) {background:none;border:0;min-width:34px;color:var(--pomo-sub);padding:6px}
+main#pomoView .pomo-head h1 {letter-spacing:0;font-weight:700}
+#pomoView .agenda-tabs {display:flex;gap:4px;padding:5px max(8px,calc((100% - 560px)/2)) calc(5px + env(safe-area-inset-bottom));background:var(--pomo-card);border-top:1px solid var(--pomo-line);position:fixed;inset:auto 0 0;z-index:4;box-shadow:0 -5px 18px #12453b06}
+#pomoView .agenda-tabs button {flex:1;min-height:48px;gap:2px;flex-direction:column;background:none;border:0;color:var(--pomo-sub);font-size:12px;line-height:1.3;padding:2px}
+#pomoView .agenda-tabs button svg {width:22px;height:22px}
+#pomoView .agenda-tabs button[aria-pressed=true] {color:var(--pomo-accent);font-weight:700}
+#pomoView .agenda-tabs #timerTab:has(#agendaLive:not([hidden])) svg {display:none}
+main#pomoView #pomoMessage {bottom:calc(74px + env(safe-area-inset-bottom))}
+main#pomoView:has(#reviewTab[aria-pressed=true]) #pomoMessage {bottom:auto}
+#pomoView.pomo-immersive .agenda-tabs, #pomoView.agenda-open #pomoPreview {display:none}
+#agendaLive {font-size:12px;color:var(--pomo-accent)}
+#agendaView {display:grid;grid-template-columns:minmax(0,1fr);width:min(100%,640px);margin:auto;gap:15px}
+#agendaView .agenda-calendar {
+  --mint:#bef0db; color:#f6fbfa; background:linear-gradient(116deg,#243849,#264e52);
+  padding:12px 15px 17px; border-radius:21px; box-shadow:0 7px 17px #1e394813;
+}
+#agendaView .agenda-calendar button {color:inherit;border:0;background:transparent;padding:0;min-height:37px}
+#agendaView .agenda-calendar button:hover:not(:disabled) {background:#ffffff12;color:white}
+#agendaView .agenda-calendar button:focus-visible {outline-color:var(--mint)}
+#agendaView #agendaMonth {font-size:18px;font-weight:650;gap:9px;padding-inline:4px}
+#agendaMonth::after {content:'';border:solid #cfdfdf;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);width:6px;height:6px;margin-bottom:4px}
+#agendaMonth[aria-expanded=true]::after {transform:rotate(225deg);margin:4px 0 0}
+#agendaView .pomo-arrows button {width:34px}
+#agendaView #agendaToday {width:48px;min-height:29px;background:#ffffff14;border:1px solid #ffffff18;border-radius:8px}
+#agendaDays {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px 3px;margin-top:13px;text-align:center}
+#agendaDays span {font-size:12px;color:#bbced1}
+#agendaView #agendaDays button {position:relative;min-height:42px;max-width:43px;width:100%;justify-self:center;border-radius:13px;font-size:16px;font-weight:550;padding-bottom:3px}
+#agendaView #agendaDays .outside {color:#adbec2}
+#agendaView #agendaDays [aria-current=date] {color:var(--mint);box-shadow:inset 0 0 0 1px #bef0db65}
+#agendaView #agendaDays [aria-pressed=true] {background:var(--mint);color:#173d38;font-weight:700}
+#agendaDays .has-items::after {content:'';position:absolute;bottom:4px;width:4px;height:4px;border-radius:50%;background:currentColor}
+.agenda-progress {margin:12px 5px 0}
+.agenda-progress .pomo-row {flex-wrap:wrap;gap:0 6px}
+#agendaView #agendaHeading,#agendaSummary {font-size:12px;color:#dfedeb;font-weight:450}
+.agenda-progress progress {display:block;appearance:none;width:100%;height:4px;border:0;border-radius:8px;background:#ffffff28;overflow:hidden;accent-color:var(--mint);margin-top:4px}
+.agenda-progress progress::-webkit-progress-bar {background:transparent}
+.agenda-progress progress::-webkit-progress-value {background:var(--mint);border-radius:8px}
+#agendaFilters {display:flex;gap:clamp(14px,4.5cqw,24px)}
+#agendaView #agendaFilters button,#agendaView #agendaNew {background:transparent;border:0;padding:0;min-height:42px;color:var(--pomo-sub);font-size:15px}
+#agendaView #agendaFilters [aria-pressed=true] {position:relative;color:var(--pomo-text);font-weight:650}
+#agendaFilters [aria-pressed=true]::after {content:'';height:3px;position:absolute;bottom:0;width:22px;border-radius:4px;background:var(--pomo-accent)}
+#agendaView #agendaNew {color:var(--pomo-accent);font-weight:600;gap:3px}
+#agendaCards {display:grid;grid-template-columns:minmax(0,1fr);margin-top:14px;--rail:54px}
+.agenda-item {display:grid;grid-template-columns:var(--rail) minmax(0,1fr);column-gap:15px;position:relative;padding-bottom:12px}
+.agenda-item:not(:last-child)::before {content:'';position:absolute;top:23px;bottom:-23px;left:var(--rail);width:1px;background:color-mix(in srgb,var(--pomo-sub) 24%,transparent)}
+.agenda-info {position:relative;font-weight:650;font-size:14px;padding-top:12px;font-variant-numeric:tabular-nums}
+.agenda-info small {display:block;margin-top:5px}
+.agenda-info::after {content:'';position:absolute;right:-4.5px;top:18px;width:9px;height:9px;background:var(--agenda-color);border-radius:50%;box-shadow:0 0 0 3px var(--pomo-bg),inset 0 0 0 1px #2438491f}
+.agenda-entry {display:grid;grid-template-columns:41px minmax(0,1fr) auto;align-items:center;background:var(--pomo-card);border-radius:16px;padding:5px 11px 5px 2px;box-shadow:0 3px 12px #223b4507,0 1px 2px #223b4508;border:1px solid var(--pomo-line)}
+#agendaView .agenda-edit {border:0;display:flex;flex-direction:column;align-items:flex-start;gap:7px;text-align:left;padding:10px 5px 10px 0;white-space:normal;overflow-wrap:anywhere}
+#agendaView .agenda-edit strong {font-size:16px;line-height:1.4;max-width:100%;font-weight:630}
+#agendaView .agenda-edit:hover,#agendaView .agenda-check:hover {background:none}
+#agendaView .agenda-check {border:0;padding:0;min-height:42px;color:color-mix(in srgb,var(--pomo-sub),var(--pomo-card) 40%);align-self:start}
+#pomoView #agendaView .agenda-check svg {width:22px;height:22px}
+#agendaView .is-done .agenda-check {color:var(--pomo-accent)}
+.is-done .agenda-edit strong {text-decoration:line-through;color:var(--pomo-sub)}
+.agenda-meta {font-size:12px;display:flex;gap:4px 9px;flex-wrap:wrap;align-items:center;color:var(--pomo-sub);max-width:100%}
+.agenda-meta b {color:#cd613b;font-size:11px}
+.agenda-label {display:inline-block;padding:1px 6px;border-radius:5px;background:color-mix(in srgb,var(--agenda-color) 19%,var(--pomo-card));color:color-mix(in srgb,var(--agenda-color) 36%,var(--pomo-text));font-weight:600}
+.agenda-actual {color:var(--pomo-accent)}
+#agendaView .agenda-focus {background:transparent;color:var(--pomo-accent);border:0;font-weight:600;font-size:14px;min-height:42px;padding:0 2px;gap:4px}
+#pomoView #agendaView .agenda-focus svg {width:14px;height:14px;fill:currentColor}
+.agenda-empty {color:var(--pomo-sub);display:grid;justify-items:center;gap:12px;padding:clamp(35px,8dvh,85px) 12px 23px}
+#pomoView #agendaView .agenda-empty svg {width:60px;height:60px;border-radius:20px;padding:14px;color:var(--pomo-accent);background:var(--pomo-soft);transform:rotate(-7deg)}
+#agendaView .agenda-empty strong {font-size:16px;font-weight:550;color:var(--pomo-text)}
+#agendaView .agenda-empty button,#agendaView #agendaConnect {background:transparent;color:var(--pomo-accent);border:0;min-height:40px}
+#agendaView #agendaConnect {width:100%;color:var(--pomo-sub);margin-top:6px;font-size:12px}
+#pomoView #agendaEdit {max-height:94dvh;overflow:auto;overscroll-behavior:contain;padding:18px}
+#agendaEdit form {display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#agendaEdit :is(.agenda-pair,.agenda-buttons) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#agendaEdit label {min-width:0}
+#pomoView #agendaEdit :is(select,input) {min-width:0;width:100%;font-size:16px;color:var(--pomo-text);padding:6px 8px}
+#pomoView #agendaEdit p {margin:0;color:#cf5431}
+#pomoView #agendaDelete {color:#c85538}
+#agendaDelete[hidden]+button {grid-column:1/-1}
+@container pomo (max-width:755px) {
+  #agendaView .agenda-calendar {padding:10px 12px 16px}
+  #pomoView .agenda-day>.pomo-row {padding-inline:4px}
+}
+@container pomo (max-width:360px) {
+  #pomoView .agenda-calendar .pomo-arrows {gap:2px}
+  #agendaView #agendaMonth {font-size:16px}
+  #agendaView #agendaFilters button,#agendaView #agendaNew {font-size:14px}
+  #agendaFilters {gap:12px}
+  #agendaCards {--rail:47px}
+  .agenda-item {column-gap:12px}
+  .agenda-entry {grid-template-columns:35px minmax(0,1fr) auto;padding-right:7px}
+  #agendaView .agenda-edit strong {font-size:15px}
+  #agendaView .agenda-focus {font-size:13px;gap:2px}
+  #pomoView #agendaEdit {padding:13px}
+  #pomoView #agendaEdit form {gap:10px}
+  #pomoView #agendaEdit :is(select,input) {font-size:14px;padding:4px}
+  #pomoView .pomo-tools {gap:2px}
+  main#pomoView #pomoSync::after {content:none}
+  main#pomoView .pomo-head {flex-wrap:wrap}
+}
+
+#cardsView .mc-study-image { display:block; margin:12px auto; width:fit-content; max-width:100%; cursor:zoom-in }
+#cardsView .mc-study-image img { display:block; max-width:100%; max-height:340px; border-radius:8px; border:1px solid var(--line); object-fit:contain }
+#cardsView .mc-text .mc-study-image img { max-height:130px }
+body .shell:has(#cardsView.active.mc-focused) { grid-template-columns:minmax(0,1fr); }
+.shell:has(#cardsView.active.mc-focused) .app-rail, #cardsView.mc-focused .mc-head { display:none; }
+#cardsView, .mc-editor {
+  --mc:#117d70; --mint:#e4f6ef; --edge:#e1e9e7; --grey:#647774; --canvas:#f4f7f7;
+  --shadow-light:0 2px 5px #203f3904,0 8px 24px #203f3904;
+  color:#1e3333; font:15px/1.55 "Segoe UI Variable","Microsoft YaHei UI","PingFang SC",sans-serif;
+}
+#cardsView { container:cards / inline-size; background:var(--canvas); }
+#cardsView [hidden], .mc-editor [hidden] { display:none !important; }
+#cardsView button, .mc-editor button[type=button] {
+  border:0; padding:8px 12px; border-radius:8px; background:transparent; color:#506461; white-space:nowrap;
+}
+#cardsView button:hover, .mc-editor button[type=button]:hover { background:#e9f1ee; color:var(--mc); }
+#cardsView :is(button.mc-primary,button.mc-show), .mc-editor .primary {
+  background:#118977; border:1px solid #098271; color:white; font-weight:600; padding:9px 18px; border-radius:9px;
+  box-shadow:inset 0 1px 0 #ffffff24,0 2px 4px #12695412;
+}
+#cardsView :is(button.mc-primary,button.mc-show):hover, .mc-editor .primary:hover { background:#087564; }
+#cardsView :is(button,input,select,summary):focus-visible { outline:2px solid #45ae9a; outline-offset:2px; }
+.mc-head, .mc-head strong, #mcTabs, #mcTabs button, #addCard, .mc-tool, .mc-progress, .mc-meter, .mc-actions-right,
+.mc-study-top, #mcFocus, #mcDecks, .mc-actions, .mc-tools, #mcSelection, .mc-types, .mc-inline, #mcPractice {
+  display:flex; align-items:center; gap:8px;
+}
+#cardsView .icon { width:18px; height:18px; }
+.mc-head { display:grid; grid-template-columns:1fr auto 1fr; background:white; height:68px; flex:none; border-bottom:1px solid var(--edge); padding:0 clamp(16px,2.6cqw,42px); }
+.mc-head strong { gap:11px; font-size:19px; font-weight:700; letter-spacing:.02em; }
+#cardsView .mc-head strong .icon { color:var(--mc); width:28px; height:28px; }
+#mcTabs { height:100%; gap:clamp(10px,2cqw,32px); }
+#mcTabs button { position:relative; justify-content:center; font-size:16px; padding:8px 13px; font-weight:500; }
+#mcTabs button[aria-current=page] { color:var(--mc); font-weight:650; }
+#mcTabs button[aria-current=page]::after { content:""; position:absolute; bottom:-13px; inset-inline:12px; height:3px; background:#179882; border-radius:3px 3px 0 0; }
+#mcDue:not(:empty) { background:var(--mint); color:var(--mc); font:600 12px/20px "Segoe UI",sans-serif; padding:0 6px; min-width:20px; border-radius:6px; }
+#mcBadge:not(:empty) { background:#e67149; font-size:11px; line-height:16px; height:16px; min-width:16px; }
+#addCard { justify-self:end; gap:5px; }
+.mc-pane { flex:1; min-height:0; }
+#mcStudy, #reviewCard, .mc-study-sheet { display:flex; flex-direction:column; min-height:0; }
+#mcStudy { --page: min(960px, 93%); background:linear-gradient(170deg,#edf6f3, #f5f7f8 48%, #f1f5f6); }
+.mc-study-top { width:var(--page); margin:0 auto; padding:clamp(12px,3vh,28px) 0; justify-content:space-between; gap:14px; }
+#mcDecks { overflow-x:auto; scrollbar-width:thin; font-size:14px; color:var(--grey); }
+#mcDecks button { display:flex; gap:8px; align-items:center; font-size:14px; padding:7px 12px; border:1px solid transparent; border-radius:9px; }
+#mcDecks small { padding:0 5px; min-width:18px; font-size:12px; border-radius:5px; background:#e0e9e7; color:#546663; font-weight:600; }
+#mcDecks button.on { color:var(--mc); font-weight:600; background:white; border-color:#cce3de; box-shadow:0 1px 3px #14665309; }
+#mcDecks .on small { background:#158875; color:white; }
+#mcStudy #mcFocus { flex:none; font-size:14px; padding:7px 10px; }
+#mcStudy #mcFocus[aria-pressed=true] { color:var(--mc); background:white; }
+#reviewCard { flex:1; width:var(--page); margin:0 auto; padding-bottom:clamp(22px,5vh,64px); }
+.mc-study-sheet {
+  position:relative; isolation:isolate; flex:1; width:100%; max-height:820px; margin-block:auto;
+  background:white; border:1px solid #dce7e4; border-radius:20px;
+  box-shadow:0 8px 0 -4px #fbfdfc,0 9px 0 -4px #dce7e4,0 17px 0 -9px #f9fcfb,0 18px 0 -9px #dfe8e6,0 18px 36px #2049400a;
+}
+.mc-progress { gap:11px; margin-inline:clamp(16px,3cqw,34px); border-bottom:1px solid #ebefee; padding:15px 0; font-size:14px; color:var(--grey); }
+.mc-progress > .icon { color:var(--mc); }
+.mc-progress strong { margin-right:auto; font-weight:550; color:#425956; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+.mc-meter { font-variant-numeric:tabular-nums; white-space:nowrap; gap:14px; }
+.mc-meter progress { height:6px; width:clamp(75px,12cqw,145px); border:0; border-radius:10px; overflow:hidden; appearance:none; background:#e4ecea; accent-color:#25ac93; }
+.mc-meter progress::-webkit-progress-bar { background:#e4ecea; }
+.mc-meter progress::-webkit-progress-value { background:#25ac93; border-radius:10px; }
+.mc-actions-right { margin-left:8px; padding-left:12px; border-left:1px solid var(--edge); }
+#cardsView .mc-actions-right button, #cardsView .mc-say { font-size:14px; padding:4px 7px; color:#58706e; gap:6px; }
+#cardsView .mc-actions-right .icon { width:16px; }
+.mc-paper {
+  flex:1; min-height:0; overflow:auto; position:relative; line-height:1.8; overflow-wrap:anywhere;
+  padding:clamp(20px,4vh,42px) clamp(22px,5.5cqw,76px); font-size:var(--question-size);
+  scrollbar-width:thin; scrollbar-color:#c2d4d0 transparent; cursor:pointer;
+}
+.mc-paper.revealed { cursor:auto; }
+.mc-context, .mc-meta { display:flex; align-items:center; gap:12px; color:var(--grey); font-size:13px; margin-bottom:15px; }
+.mc-context b, .mc-meta b { color:var(--mc); background:var(--mint); border-radius:6px; padding:2px 9px; font-weight:550; }
+.mc-question { font-size:1.21em; font-weight:550; line-height:1.65; color:#1a2d30; }
+.mc-question:has(pre,table,ul,ol) { font-size:1em; font-weight:400; }
+.mc-word { display:block; font-size:1.5em; }
+.mc-question small { color:var(--grey); font-size:15px; font-weight:400; }
+.mc-paper.short { display:flex; flex-direction:column; align-items:center; }
+.mc-paper.short::before, .mc-paper.short::after { content:""; flex:1; }
+.mc-paper.short > * { flex:none; max-width:100%; }
+.mc-paper.short .mc-question { font-size:1.55em; text-align:center; line-height:1.65; }
+.mc-paper.short .mc-solution, .mc-paper.short > .bubble { width:100%; }
+.mc-solution { border-top:1px dashed #d9e3e1; margin:1.1em 0 .7em; padding-top:.8em; display:flex; align-items:center; justify-content:space-between; color:var(--mc); font-size:15px; }
+#cardsView .bubble { max-width:100%; font-size:inherit; line-height:inherit; color:inherit; background:transparent; padding:0; border:0; }
+#cardsView hr { border:none; border-top:1px solid var(--edge); margin:18px 0; }
+.mc-cloze { white-space:pre-wrap; }
+#cardsView .mc-gap { font:inherit; display:inline-block; border-bottom:2px solid #36b59e; border-radius:4px 4px 0 0; padding:0 .35em; margin:0 .12em; color:var(--mc); min-height:1.4em; white-space:pre-wrap; overflow-wrap:anywhere; max-width:100%; vertical-align:baseline; }
+#cardsView .mc-gap:not(.open) { background:#edf8f5; }
+#cardsView .mc-gap:not(.open)::before { content:"　"; }
+#cardsView button.mc-gap:hover { background:#d7f2eb; }
+#cardsView .mc-answer { display:flex; gap:14px; align-items:center; width:100%; padding:10px 14px; text-align:left; margin-top:12px; border:1px solid #dce5e3; border-radius:10px; white-space:pre-wrap; color:#314441; font-size:.94em; }
+.mc-answer b { display:grid; place-items:center; flex:none; width:30px; height:30px; background:#eff3f4; color:#526763; border-radius:8px; font-size:15px; font-weight:600; }
+.mc-answer span { flex:1; min-width:0; }
+#cardsView .mc-answer:hover { background:#f6faf9; border-color:#acd2ca; }
+#cardsView .mc-answer.on { background:#f1f6fa; border-color:#87afca; }
+.mc-answer.on b { background:#4e829e; color:white; }
+#cardsView .mc-answer.right { background:#effaf5; border-color:#6ac3aa; color:#166d58; }
+.mc-answer.right b { background:#228d73; color:white; }
+#cardsView .mc-answer.wrong { background:#fff3ed; border-color:#ed9b82; color:#aa4428; }
+.mc-answer.wrong b { background:#cf593d; color:white; }
+.mc-verdict { color:#117862; font-size:.94em; margin-bottom:0; }
+.mc-bottom { flex:none; margin:0 clamp(16px,3cqw,34px); border-top:1px solid #ebefee; min-height:74px; padding:clamp(14px,2.6vh,25px) 0; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.mc-bottom > small { color:var(--grey); font-size:14px; }
+#mcStudy .mc-show { flex-direction:row-reverse; gap:16px; justify-content:center; min-width:180px; font-size:16px; padding:12px 22px; }
+.mc-bottom > button:only-child { margin-left:auto; }
+.mc-feedback { display:flex; width:100%; gap:16px; }
+#mcStudy .mc-feedback button { position:relative; flex:1; padding:10px 5px; border-radius:10px; color:#fff; background:#168873; font-size:18px; font-weight:600; line-height:1.35; }
+#mcStudy .mc-feedback button:nth-child(2) { background:#c57c13; }
+#mcStudy .mc-feedback button:nth-child(3) { background:#ce5944; }
+#mcStudy .mc-feedback button:hover { filter:brightness(.93); }
+.mc-feedback small { display:block; font-size:13px; font-weight:400; margin-top:3px; }
+.mc-feedback kbd { position:absolute; top:12px; left:14px; color:#fff; font-weight:500; font-family:inherit; font-size:12px; border:1px solid #ffffff75; border-radius:5px; width:20px; line-height:19px; }
+.mc-empty { margin:auto; text-align:center; padding:22px 12px 40px; max-height:100%; overflow:auto; }
+.mc-empty h2 { font-size:24px; margin:12px 0 8px; }
+.mc-empty p, .mc-muted { color:var(--grey); margin:6px 0; }
+#cardsView .mc-empty button { display:inline-flex; vertical-align:middle; margin:20px 3px 0; }
+.mc-illustration { width:200px; max-width:68%; height:auto; aspect-ratio:220/140; }
+
+/* Phone-specific sizing. The shared desktop cards.css defines the sheet and controls. */
+#reviewView {max-width:700px;margin:auto}
+#cardsView {display:flex;flex-direction:column;min-height:410px;height:calc(100dvh - 153px - env(safe-area-inset-top) - env(safe-area-inset-bottom));background:white;border-radius:16px;overflow:hidden;--question-size:17px;color-scheme:light}
+#pomoView:has(#reviewTab[aria-pressed=true]) {background:#f1f5f6}
+#cardsView #mcTabs {height:47px;padding:0 9px;gap:2px;border-bottom:1px solid var(--edge);flex:none}
+#cardsView #mcTabs button {font-size:14px;padding:6px 8px;color:#536966}
+#cardsView #mcTabs [aria-current=page] {color:var(--mc)}
+#cardsView #mcTabs [aria-current=page]::after {bottom:-2px;inset-inline:6px}
+#cardsView #reviewFind {margin-left:auto}
+#cardsView #reviewSearch {margin:7px 10px;background:var(--canvas);color:#23423f;font-size:15px;flex:none}
+#mcStudy {flex:1;--page:95%}
+#cardsView .mc-study-top {padding:10px 0;gap:6px}
+#cardsView #mcDecks {gap:3px;scrollbar-width:none}
+#cardsView #mcDecks button {min-height:36px;padding:6px 8px;gap:5px;font-size:13px;flex:none}
+#cardsView #mcFocus {padding:4px 6px;gap:5px;min-height:36px}
+#reviewCard {padding-bottom:24px}
+#cardsView .mc-study-sheet {border-radius:15px;max-height:none}
+#cardsView .mc-progress {margin:0 16px;gap:7px;font-size:13px;padding:9px 0}
+#cardsView #reviewDeck {background:none;color:#425956;font-size:14px;font-weight:550;overflow:hidden;text-overflow:ellipsis;flex:1;border:none;padding:4px 0;min-height:31px}
+#cardsView .mc-meter {gap:8px}
+#cardsView .mc-meter progress {width:14cqw}
+#cardsView .mc-paper {padding:18px;overscroll-behavior:contain}
+#cardsView .mc-paper.short .mc-question {font-size:1.2em}
+#cardsView .mc-question,#cardsView .bubble {white-space:pre-wrap}
+#cardsView .mc-context {margin-bottom:12px}
+#cardsView .mc-bottom {margin:0 16px;padding:12px 0;flex-direction:column;min-height:0;gap:8px}
+#cardsView .mc-bottom small {font-size:12px}
+#cardsView .review-actions {width:100%;gap:7px}
+#cardsView .mc-show {width:100%;padding:10px}
+#cardsView .mc-feedback button {font-size:16px;display:block;line-height:1.35}
+#cardsView .mc-paper .mc-answer {justify-content:flex-start;gap:9px;padding:9px}
+#cardsView .mc-paper .mc-gap {min-height:1.35em;min-width:2.5em}
+#cardsView .mc-paper button:disabled {opacity:1}
+#cardsView .review-answer {width:100%;white-space:pre-wrap}
+#pomoView #cardsView .mc-feedback button small {color:white;font-weight:500}
+#cardsView .review-answer>.review-miss {color:#aa4428}
+#cardsView .review-image {display:block;margin:10px 0;font-size:13px;color:var(--grey)}
+#cardsView #reviewConnect,#cardsView .mc-empty button {color:var(--mc);background:white;border:1px solid #cee3dd}
+#cardsView #reviewConnect {margin:0 auto 14px}
+#cardsView .mc-empty {display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.6;font-size:15px}
+#cardsView .mc-empty h2 {display:block;color:#1e3333;font-size:19px}
+#pomoView:has(#reviewTab[aria-pressed=true]):has(.mc-focused) :is(.pomo-head,.agenda-tabs,#mcTabs,#reviewSearch) {display:none}
+#pomoView:has(#reviewTab[aria-pressed=true]) .mc-focused {height:calc(100dvh - 34px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+@container cards (max-width:335px) {
+  #cardsView #mcTabs button {padding-inline:5px;font-size:13px}
+  #cardsView .mc-paper {padding:13px}
+  #cardsView .mc-bottom {margin-inline:10px}
+  #cardsView .mc-progress {margin-inline:12px}
+  #cardsView .mc-meter progress {display:none}
+}
+@media (prefers-color-scheme:dark) {
+  #pomoView:has(#reviewTab[aria-pressed=true]) {background:#141d19}
+}
+

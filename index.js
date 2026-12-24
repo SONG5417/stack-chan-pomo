@@ -1,8 +1,8 @@
 import { FocusStorage, BackendFocusStorage, credentials, isGitHubToken, credentialsFromNote } from './storage.js';
-import { localDay, csv, demoLogs } from './model.js';
+import { localDay, csv, demoLogs, MobileAgenda } from './model.js';
 import { dashboard } from './stats.js';
 import { setupTimer } from './timer.js';
-import { template, showSettlement, planTotals } from './view.js';
+import { template, showSettlement, planTotals, setupAgenda } from './view.js';
 
 const root = document.querySelector('#pomoView');
 root.innerHTML = template;
@@ -15,7 +15,7 @@ if (standalonePage) {
   window.addEventListener('beforeinstallprompt',event=>{
     event.preventDefault();
     pending = event;
-    install.textContent = '安装番茄专注';
+    install.textContent = '安装随身学习';
     install.hidden = false;
   });
   window.addEventListener('appinstalled',()=>{ install.hidden=true; pending=null; });
@@ -117,7 +117,7 @@ function setupFocus(timer, refresh, storage, services) {
     if (!root.getClientRects().length || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey ||
         document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape' && root.classList.contains('pomo-immersive')) return exit();
-    if (e.code !== 'Space' || e.target.closest?.('input,textarea,select,summary,a,[contenteditable],button:not(#pomoStart):not([data-view=pomo])')) return;
+    if (e.code !== 'Space' || $('.pomo-layout').hidden || e.target.closest?.('input,textarea,select,summary,a,[contenteditable],button:not(#pomoStart):not([data-view=pomo])')) return;
     e.preventDefault();
     $('#pomoStart').click();
   });
@@ -133,7 +133,7 @@ function setupFocus(timer, refresh, storage, services) {
   });
   $('#pomoBackPlan').onclick=()=>document.dispatchEvent(new window.CustomEvent('pomo:back-plan'));
   document.addEventListener('pomo:tick',({detail})=>{
-    $('#pomoBackPlan').hidden=!(detail.planId || detail.prepared) || root.tagName==='MAIN';
+    $('#pomoBackPlan').hidden=!(detail.planId || detail.prepared) || (standalonePage && !$('#agendaView'));
   });
   document.addEventListener('pomo:tasks', e => {
     timer.setTasks(e.detail);
@@ -145,8 +145,10 @@ function setupFocus(timer, refresh, storage, services) {
 
 
 function init(storage) {
+  const backend = storage instanceof BackendFocusStorage;
+  storage.agenda = new MobileAgenda({store:storage.store,desktop:backend});
   const stats = dashboard($);
-  let preview, syncing, queued = false, retry, lastDay = localDay();
+  let preview, syncing, queued = false, retry, lastDay = localDay(), refreshReview;
   const timer = setupTimer($,storage,message, (log,previous) => {
     if (preview) togglePreview();
     refresh();
@@ -169,6 +171,7 @@ function init(storage) {
     stats.update(preview || pomodoro_logs);
     // Only share the actual totals. Demo data and private review notes stay out of the planner.
     document.dispatchEvent(new window.CustomEvent('pomo:plan-totals',{detail:planTotals(pomodoro_logs)}));
+    if (refreshReview && !$('#reviewView').hidden) refreshReview();
     lastDay = localDay();
   }
   function status(text, state = '', error = '') {
@@ -179,7 +182,19 @@ function init(storage) {
   }
   const cloud = $('#pomoCloud'), report = cloud.querySelector('[role=status]');
   const gistField = $('#pomoGist'), tokenField = $('#pomoToken');
-  let attempt = 0;
+  const syncPlans = $('#pomoSyncPlans');
+  const syncCards = $('#pomoSyncCards');
+  const usage = () => {
+    const bytes=storage.syncedBytes;
+    $('#pomoUsage').textContent = bytes==null?'':'上次同步文件共 '+(bytes<1048576 ? (bytes/1024).toFixed(1)+' KB' : (bytes/1048576).toFixed(2)+' MB')+'（不含历史版本）';
+  };
+  let attempt = 0, pendingPlans;
+  function planChanged(cards=false) {
+    if (!storage.getConfig()?.[cards?'syncCards':'syncPlans']) return;
+    clearTimeout(pendingPlans);
+    status('待同步','pending');
+    pendingPlans = setTimeout(()=>sync(),750);
+  }
   function feedback(text, kind = '') {
     report.dataset.kind = kind;
     report.textContent = text;
@@ -207,11 +222,16 @@ function init(storage) {
       if (manual) feedback('离线待同步，联网后将自动重试。');
       return;
     }
-    if (syncing) { queued = true; return syncing; }
+    if (syncing) {
+      queued = manual ? 'manual' : queued || true;
+      if (manual) feedback('同步中…');
+      return syncing;
+    }
     status('同步中','busy');
     if (manual) feedback('同步中…');
     syncing = storage.sync().then(() => {
       status('已同步','ok');
+      usage();
       if (cloud.open && manual) feedback('同步完成，本地与云端已合并。','ok');
     }).catch(error => {
       status(navigator.onLine ? '待同步' : '离线待同步','pending',explain(error));
@@ -220,12 +240,17 @@ function init(storage) {
     }).finally(() => {
       syncing = null;
       refresh();
-      if (queued) { queued = false; sync(); }
+      if (queued) { const manual=queued==='manual'; queued = false; sync(manual); }
       if (!storage.getConfig()) status('仅本机');
     });
     return syncing;
   }
-  function inputs() { return credentials($('#pomoToken').value.trim(), $('#pomoGist').value.trim()); }
+  function inputs() { return {...credentials(tokenField.value, gistField.value), syncPlans:syncPlans.checked, syncCards:syncCards.checked}; }
+  // Do not carry permission to upload plan titles over to another Gist.
+  gistField.addEventListener('input',()=>{
+    const saved=storage.getConfig();
+    if (saved && gistField.value.trim()!==saved.gistId) syncPlans.checked=syncCards.checked=false;
+  });
   const configFile = $('#pomoConfigFile');
   $('#pomoLoadConfig').onclick = () => configFile.click();
   configFile.onchange = async () => {
@@ -238,12 +263,16 @@ function init(storage) {
       if (!cloud.open || check!==attempt) return;
       tokenField.value=config.token;
       gistField.value=config.gistId;
+      if (config.gistId!==storage.getConfig()?.gistId) syncPlans.checked=syncCards.checked=false;
       gistField.removeAttribute('aria-invalid');
       feedback('已在本机填入两项，尚未保存。可先测试连接。','ok');
     } catch (error) { if (cloud.open && check===attempt) feedback('读取失败。'+explain(error),'error'); }
   };
   $('#pomoSync').onclick = () => {
     const config = storage.getConfig();
+    syncPlans.checked = config?.syncPlans === true;
+    syncCards.checked = config?.syncCards === true;
+    usage();
     tokenField.value = config?.token || '';
     gistField.value = config?.gistId || '';
     gistField.removeAttribute('aria-invalid');
@@ -267,6 +296,7 @@ function init(storage) {
     attempt++;
     try {
       const config = inputs();
+      if (storage.getConfig()?.gistId!==config.gistId) storage.syncedBytes=null;
       storage.saveConfig(config);
       gistField.value = config.gistId;
       if (!manual) cloud.close();
@@ -277,6 +307,8 @@ function init(storage) {
   $('#pomoManual').onclick = () => configure(true);
   $('#pomoClear').onclick = () => {
     storage.saveConfig(null);
+    storage.syncedBytes=null;
+    refresh();
     clearTimeout(retry);
     status('仅本机');
     cloud.close();
@@ -424,7 +456,6 @@ function init(storage) {
   });
   root.addEventListener('keydown',e=>{ if (e.key === 'Escape') menu.open = false; });
 
-  const backend = storage instanceof BackendFocusStorage;
   function follow(revision) {
     if (backend) return storage.flush(true,revision);
   }
@@ -444,6 +475,20 @@ function init(storage) {
   window.addEventListener('pageshow', e => { if (e.persisted) { timer.restore(); refresh(); sync(); } });
   setInterval(()=>{ if (lastDay!==localDay()) refresh(); },30000);
   const updateNoise = setupFocus(timer,refresh,storage,services);
+  if (standalonePage && !backend) {
+    setupAgenda({root,storage,message,planChanged,onReview:()=>refreshReview?.()});
+    if (storage.reviewUI) refreshReview=storage.reviewUI({root,storage,message,changed:()=>planChanged(true)});
+    else $('#reviewView').textContent='无法打开本机牌库。请允许站点存储并重新加载。';
+  }
+  if (backend) document.addEventListener('cards:changed',()=>planChanged(true));
+  if (backend) window.addEventListener('message',e=>{
+    if (e.origin===location.origin && e.source===document.querySelector('#plansFrame')?.contentWindow &&
+        e.data?.type==='plans-saved') planChanged();
+  });
+  setInterval(()=>{
+    const config=storage.getConfig();
+    if (!document.hidden && navigator.onLine && (config?.syncPlans || config?.syncCards)) sync();
+  },120000);
   if (services.labels) {
     storage.planLabels = () => services.labels.list({background:true});
     $('#pomoName').maxLength = 16;
@@ -486,7 +531,15 @@ async function boot() {
   root.inert = true;
   try {
     const local = root.tagName !== 'MAIN' || location.hostname === '127.0.0.1' && location.pathname === '/pomo.html';
-    if (!local) return init(new FocusStorage());
+    if (!local) {
+      const mobile=new FocusStorage();
+      try {
+        const [{openDeck},{setupReview}]=await Promise.all([import('./decks.js'),import('./review.js')]);
+        mobile.cards=await openDeck(mobile);
+        mobile.reviewUI=setupReview;
+      } catch (error) {message('本机牌库暂不可用。'+explain(error));}
+      return init(mobile);
+    }
     let storage;
     try { storage = new BackendFocusStorage(); }
     catch {
